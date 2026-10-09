@@ -1,0 +1,42 @@
+const euro = new Intl.NumberFormat("el-GR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+const number = new Intl.NumberFormat("el-GR", { maximumFractionDigits: 1 });
+
+export const formatPrice = (value?: number | null) => (value ? euro.format(value) : "—");
+export const formatSize = (value?: number | null) => (value ? `${number.format(value)} m²` : "—");
+export const formatNumber = (value?: number | null) => (value || value === 0 ? number.format(value) : "—");
+
+export function formatPhone(phone?: string | null): string {
+  if (!phone) return "";
+  if (/^\d{10}$/.test(phone)) return `${phone.slice(0, 3)} ${phone.slice(3, 6)} ${phone.slice(6)}`;
+  return phone;
+}
+
+export function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+export function elapsed(from?: string, to?: string): string {
+  if (!from) return "";
+  const ms = (to ? new Date(to).getTime() : Date.now()) - new Date(from).getTime();
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s}s`;
+  return `${Math.floor(s / 60)}m ${s % 60}s`;
+}
+
+export function copyText(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
+  const area = document.createElement("textarea");
+  area.value = text;
+  document.body.appendChild(area);
+  area.select();
+  document.execCommand("copy");
+  area.remove();
+  return Promise.resolve();
+}
+
+export function openExternal(url?: string | null) {
+  if (!url) return;
+  const bridge = (window as unknown as { autolisting?: { openExternal?: (u: string) => void } }).autolisting;
+  if (bridge?.openExternal) bridge.openExternal(url);
+  else window.open(url, "_blank", "noopener,noreferrer");
+}

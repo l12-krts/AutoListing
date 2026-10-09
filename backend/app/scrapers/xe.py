@@ -1,0 +1,244 @@
+"""xe.gr (Χρυσή Ευκαιρία) scraper.
+
+How it works (see METHOD.md for the research notes):
+* Result pages embed their data as JSON in a ``data-json-data`` attribute.
+* Every result has ``is_commercial``: ``false`` means the ad was posted by a private
+  individual. xe's own "private only" filter is paywalled, so we filter ourselves.
+* Detail pages embed the full ad (characteristics, description, photos) the same way.
+* The owner's phone comes from ``/services/property_contact_details/<id>`` (the call the
+  site makes when "Προβολή τηλεφώνου" is clicked).
+"""
+
+from __future__ import annotations
+
+import html as html_lib
+import json
+import re
+from typing import Optional
+from urllib.parse import urlencode
+
+from ..errors import SiteBlockedError
+from ..models import Area, SearchCriteria
+from ..processing.vocab import fold
+from .base import BaseScraper
+
+BASE = "https://www.xe.gr"
+
+_TRANSACTION = {"sale": "buy", "rent": "rent"}
+_ITEM_TYPE = {"residential": "re_residence", "commercial": "re_prof", "land": "re_land"}
+
+_JSON_ATTR = re.compile(r'data-json-data="([^"]{200,})"')
+_CSRF = re.compile(r'<meta name="csrf-token" content="([^"]+)"')
+_LD_JSON = re.compile(r'<script type="application/ld\+json">(.*?)</script>', re.S)
+
+
+def extract_page_data(page_html: str) -> Optional[dict]:
+    """Return the JSON object xe embeds in its pages (results and details)."""
+    best = None
+    for match in _JSON_ATTR.finditer(page_html):
+        try:
+            data = json.loads(html_lib.unescape(match.group(1)))
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict) and ("results" in data or "result" in data):
+            if best is None or len(match.group(1)) > best[0]:
+                best = (len(match.group(1)), data)
+    return best[1] if best else None
+
+
+def extract_ld_listing(page_html: str) -> Optional[dict]:
+    for match in _LD_JSON.finditer(page_html):
+        try:
+            data = json.loads(match.group(1))
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict) and data.get("@type") == "RealEstateListing":
+            return data
+    return None
+
+
+class XeScraper(BaseScraper):
+    name = "xe"
+    label = "xe.gr"
+    # xe's firewall blocks clients that make more than ~100 requests in 5 minutes.
+    interval = 3.5
+
+    def open(self) -> None:
+        self.browser.bootstrap = self._bootstrap
+        self._bootstrap()
+
+    def _bootstrap(self) -> None:
+        self.browser.goto(f"{BASE}/property/", ready=lambda: "xe.gr" in self.browser.current_url)
+
+    # -- helpers ------------------------------------------------------------------------
+    def _request(self, url: str, headers: dict, accept) -> Optional["object"]:
+        """Paced request with retries. ``accept(res)`` decides if a response is usable.
+        403/429 means xe's firewall is rate-limiting us: wait it out, then continue."""
+        transient = 0
+        while True:
+            self.browser.check_cancel()
+            self.throttle()
+            res = self.browser.fetch(url, headers=headers)
+            if accept(res):
+                return res
+            if res.status in (403, 429):
+                if not self.wait_while_blocked():
+                    raise SiteBlockedError("xe.gr", details=f"HTTP {res.status} for {url}")
+                self._bootstrap()
+                continue
+            transient += 1
+            self.log.warning("xe.gr returned %s for %s (try %s)", res.status, url, transient)
+            if transient >= 3:
+                return None
+            self.browser.pause(2.0 * transient)
+
+    def _get_html(self, url: str) -> str:
+        res = self._request(url, {"Accept": "text/html,application/xhtml+xml"},
+                            lambda r: r.ok and "data-json-data" in r.text)
+        if res is None:
+            raise SiteBlockedError("xe.gr", details=f"No usable page for {url}")
+        return res.text
+
+    def _get_results(self, url: str) -> dict:
+        """One page of search results. Uses the site's JSON endpoint, falls back to HTML."""
+        json_url = url.replace("/property/results?", "/property/results/map_search?", 1)
+
+        def usable(r) -> bool:
+            if not r.ok:
+                return False
+            try:
+                data = r.json()
+            except ValueError:
+                return False
+            return isinstance(data, dict) and "results" in data
+
+        res = self._request(json_url, {"Accept": "application/json", "X-Requested-With": "XMLHttpRequest"}, usable)
+        if res is not None:
+            return res.json()
+        return extract_page_data(self._get_html(url)) or {}
+
+    def resolve_area(self, area: Area) -> Optional[str]:
+        """Google place id used by xe for this area (or None)."""
+        for term in [area.name, area.city]:
+            if not term:
+                continue
+            res = self._request(f"{BASE}/services/places/autocomplete?{urlencode({'query': term})}",
+                                {"Accept": "application/json"}, lambda r: r.ok)
+            if res is None:
+                continue
+            try:
+                items = res.json()
+            except ValueError:
+                continue
+            exact = [i for i in items if fold(i.get("main_text")) == fold(term)]
+            if area.city and term == area.name and area.city != area.name:
+                in_city = [i for i in exact if fold(area.city) in fold(i.get("secondary_text"))]
+                if in_city:
+                    return in_city[0]["place_id"]
+            plain = [i for i in exact if fold(i.get("secondary_text")) in ("ΕΛΛΑΔΑ", "GREECE")]
+            if plain:
+                return plain[0]["place_id"]
+            if exact:
+                return exact[0]["place_id"]
+        return None
+
+    def build_url(self, criteria: SearchCriteria, place_id: str, page: int) -> str:
+        params: list[tuple[str, str]] = [
+            ("transaction_name", _TRANSACTION[criteria.transaction]),
+            ("item_type", _ITEM_TYPE[criteria.category]),
+            ("geo_place_ids[]", place_id),
+        ]
+        pairs = [
+            ("minimum_price", criteria.price_min), ("maximum_price", criteria.price_max),
+            ("minimum_size", criteria.size_min), ("maximum_size", criteria.size_max),
+        ]
+        if criteria.category == "residential":
+            pairs += [
+                ("minimum_bedrooms", criteria.bedrooms_min), ("maximum_bedrooms", criteria.bedrooms_max),
+                ("minimum_bathrooms", criteria.bathrooms_min),
+            ]
+        if criteria.category != "land":
+            pairs.append(("minimum_construction_year", criteria.year_min))
+        params += [(k, str(v)) for k, v in pairs if v not in (None, "", 0)]
+        params.append(("page", str(page)))
+        return f"{BASE}/property/results?{urlencode(params)}"
+
+    @staticmethod
+    def in_area(item: dict, area: Area) -> bool:
+        """xe also returns neighbouring places; keep only listings whose address names the area."""
+        address = fold(item.get("address"))
+        names = {fold(area.name)}
+        if area.city and area.city != area.name and not area.district_id:
+            names.add(fold(area.city))
+        return any(n and n in address for n in names)
+
+    # -- search -------------------------------------------------------------------------
+    def search(self, criteria: SearchCriteria) -> list[dict]:
+        from ..processing.normalize import xe_property_type  # local import avoids a cycle
+
+        found: dict[str, dict] = {}
+        for area in criteria.areas:
+            self.browser.check_cancel()
+            place_id = self.resolve_area(area)
+            if not place_id:
+                self.report(f"xe.gr does not know the area “{area.label}”, skipping it", None, None)
+                continue
+            total_pages = None
+            scanned = 0
+            page = 1
+            while page <= criteria.max_pages and (total_pages is None or page <= total_pages):
+                self.browser.check_cancel()
+                data = self._get_results(self.build_url(criteria, place_id, page))
+                pagination = data.get("paging") or (data.get("selected_values") or {}).get("pagination") or {}
+                total_pages = pagination.get("total_pages") or total_pages or 1
+                results = list(data.get("results") or [])
+                groups = data.get("unique_group_results")
+                if isinstance(groups, list):
+                    results += [g for g in groups if isinstance(g, dict) and "is_commercial" in g]
+                scanned += len(results)
+                for item in results:
+                    if item.get("is_commercial") is not False or not item.get("id"):
+                        continue
+                    if not self.in_area(item, area):
+                        continue
+                    if criteria.property_types:
+                        ptype = xe_property_type(item.get("type"), item.get("title"), criteria.category)
+                        if ptype not in criteria.property_types:
+                            continue
+                    item["_area"] = area.model_dump()
+                    found.setdefault(str(item["id"]), item)
+                self.report(
+                    f"xe.gr · {area.label}: page {page} of {total_pages}, {len(found)} private so far",
+                    page, total_pages,
+                )
+                if len(found) >= criteria.max_results or not results:
+                    break
+                page += 1
+            if len(found) >= criteria.max_results:
+                break
+        return list(found.values())[: criteria.max_results]
+
+    # -- details ------------------------------------------------------------------------
+    def details(self, summary: dict) -> dict:
+        url = summary.get("url") or f"{BASE}/property/d/x/{summary['id']}"
+        page_html = self._get_html(url)
+        data = extract_page_data(page_html) or {}
+        detail = data.get("result") or {}
+        ld = extract_ld_listing(page_html) or {}
+        contact = self._contact(summary["id"], page_html) if not detail.get("is_phone_hidden") else {}
+        return {"summary": summary, "detail": detail, "ld": ld, "contact": contact}
+
+    def _contact(self, listing_id: str, page_html: str) -> dict:
+        token = _CSRF.search(page_html)
+        headers = {"Accept": "application/json, text/plain, */*", "X-Requested-With": "XMLHttpRequest"}
+        if token:
+            headers["X-CSRF-Token"] = html_lib.unescape(token.group(1))
+        query = urlencode({"resolution": "1920x1080", "button_clicked": "top_right", "vertical": "property"})
+        res = self._request(f"{BASE}/services/property_contact_details/{listing_id}?{query}", headers, lambda r: r.ok)
+        if res is None:
+            self.log.warning("xe.gr phone lookup failed for %s", listing_id)
+            return {}
+        try:
+            return res.json()
+        except ValueError:
+            return {}

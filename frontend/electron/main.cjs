@@ -1,0 +1,153 @@
+// AutoListing desktop shell: starts the Python backend on a free local port,
+// waits for it to answer, then opens the React UI pointed at it.
+const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
+const { spawn, execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const http = require("node:http");
+const net = require("node:net");
+const path = require("node:path");
+
+const isWin = process.platform === "win32";
+let backend = null;
+let backendLog = "";
+let mainWindow = null;
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+function backendDir() {
+  // Packaged: resources/backend. Development: ../backend next to the frontend folder.
+  const packaged = path.join(process.resourcesPath || "", "backend");
+  if (app.isPackaged && fs.existsSync(path.join(packaged, "run.py"))) return packaged;
+  return path.resolve(__dirname, "..", "..", "backend");
+}
+
+function findPython(dir) {
+  const venv = isWin ? path.join(dir, ".venv", "Scripts", "python.exe") : path.join(dir, ".venv", "bin", "python");
+  const candidates = [process.env.AUTOLISTING_PYTHON, venv, isWin ? "py" : "python3", "python"].filter(Boolean);
+  for (const candidate of candidates) {
+    if (candidate.includes(path.sep) && !fs.existsSync(candidate)) continue;
+    try {
+      execFileSync(candidate, ["-c", "import fastapi, undetected_chromedriver"], { stdio: "ignore", timeout: 20000 });
+      return candidate;
+    } catch {
+      /* try the next one */
+    }
+  }
+  return null;
+}
+
+function waitForHealth(base, timeoutMs = 45000) {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise((resolve, reject) => {
+    const attempt = () => {
+      const req = http.get(`${base}/api/health`, (res) => {
+        res.resume();
+        if (res.statusCode === 200) return resolve();
+        retry();
+      });
+      req.on("error", retry);
+      req.setTimeout(2000, () => req.destroy());
+    };
+    const retry = () => {
+      if (backend && backend.exitCode !== null) return reject(new Error("The backend stopped while starting."));
+      if (Date.now() > deadline) return reject(new Error("The backend did not start in time."));
+      setTimeout(attempt, 400);
+    };
+    attempt();
+  });
+}
+
+async function startBackend() {
+  const dir = backendDir();
+  const python = findPython(dir);
+  if (!python) {
+    throw new Error(
+      `Python with the AutoListing requirements was not found.\n\nRun the setup script once:\n  ${isWin ? "scripts\\setup.ps1" : "scripts/setup.sh"}\n\nBackend folder: ${dir}`,
+    );
+  }
+  const port = await freePort();
+  backend = spawn(python, ["run.py", "--port", String(port)], {
+    cwd: dir,
+    env: { ...process.env, PYTHONUNBUFFERED: "1" },
+    windowsHide: true,
+  });
+  const keep = (chunk) => {
+    backendLog = (backendLog + chunk.toString()).slice(-20000);
+  };
+  backend.stdout.on("data", keep);
+  backend.stderr.on("data", keep);
+  const base = `http://127.0.0.1:${port}`;
+  await waitForHealth(base);
+  return base;
+}
+
+function stopBackend() {
+  if (!backend || backend.exitCode !== null) return;
+  try {
+    if (isWin) execFileSync("taskkill", ["/pid", String(backend.pid), "/T", "/F"], { stdio: "ignore" });
+    else backend.kill("SIGTERM");
+  } catch {
+    /* already gone */
+  }
+}
+
+async function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1320,
+    height: 900,
+    minWidth: 960,
+    minHeight: 640,
+    title: "AutoListing",
+    show: false,
+    backgroundColor: "#f5f5f5",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  mainWindow.once("ready-to-show", () => mainWindow.show());
+  // Links open in the user's normal browser, never inside the app.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+
+  let api;
+  try {
+    api = await startBackend();
+  } catch (err) {
+    dialog.showMessageBoxSync({
+      type: "error",
+      title: "AutoListing could not start",
+      message: "AutoListing could not start its background service.",
+      detail: `${err.message}\n\n${backendLog.slice(-3000)}`,
+    });
+    app.quit();
+    return;
+  }
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) await mainWindow.loadURL(`${devUrl}?api=${encodeURIComponent(api)}`);
+  else await mainWindow.loadFile(path.join(__dirname, "..", "dist", "index.html"), { query: { api } });
+}
+
+ipcMain.on("open-external", (_e, url) => {
+  if (typeof url === "string" && /^https?:\/\//.test(url)) shell.openExternal(url);
+});
+
+app.whenReady().then(createWindow);
+app.on("window-all-closed", () => app.quit());
+app.on("before-quit", stopBackend);
+process.on("exit", stopBackend);

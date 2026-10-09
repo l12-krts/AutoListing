@@ -1,0 +1,103 @@
+# AutoListing
+
+AutoListing finds **private-owner** property ads on **xe.gr** and **spitogatos.gr** and adds them to the
+**React Real Estate CRM** for you, so nobody has to copy them by hand.
+
+You pick what you are looking for, press one button, and the app:
+
+1. **Searches** both websites in the background and keeps only ads posted by private owners. It
+   skips realtors and agencies.
+2. **Reads every ad**: price, size, rooms, floor, heating, energy class, photos, description and the
+   owner's phone (and name/e-mail when published).
+3. **Checks your CRM**. It skips ads that are already there (same owner with a similar property, or an
+   ad you added before) and spots the same property posted on both sites.
+4. Shows you the results. You choose which ones to keep, and it **creates them in the CRM**:
+   * status **Ιδιωτικό-Εμπιστευτικό (Διαθέσιμο)**
+   * the owner saved as a contact (an existing contact is reused, never changed)
+   * up to 20 photos
+   * an internal note with the link to the original ad
+
+---
+
+## Getting started
+
+You need, once:
+
+* **Google Chrome** (the app uses it in the background to read the websites)
+* **Python 3.10+** and **Node.js 20+**
+
+Then run the setup script from the project folder:
+
+| macOS / Linux | Windows (PowerShell) |
+| --- | --- |
+| `scripts/setup.sh` | `scripts\setup.ps1` |
+
+And start the app any time with `scripts/start.sh` (or `scripts\start.ps1`).
+
+### First run
+
+The first time, the app asks you to **connect the CRM**: enter the CRM address
+(`https://www.reactestate.gr`), username and password, then press **Save & test**. The app keeps them
+only on your computer, in `~/.autolisting/settings.json`.
+
+---
+
+## Using it
+
+1. **Choose what you want.**
+   * Sale or rent, and homes, commercial or land.
+   * Optionally the type (Διαμέρισμα, Μεζονέτα, …).
+   * One or more **areas**. Χαλάνδρι is pre-selected; nearby areas are one click away.
+   * Optional ranges for price, size, bedrooms and bathrooms.
+2. Press **Find private listings** and let it work. You can watch each step and see listings
+   appear as they are found. A big area can take several minutes, because both sites list agencies
+   first and private ads are only a few percent of all ads, so every page has to be checked.
+3. **Review.** Every ad is shown as a card with photos and the owner's details. **Ready** ones are
+   pre-selected, and **Skipped** ones show why (already in the CRM, missing size, …). Open **Details** to
+   see everything that will be saved.
+4. Press **Add to CRM** and confirm. When it finishes, each new listing has an **Open** button that
+   takes you straight to it in the CRM.
+
+### If something goes wrong
+
+A short message explains what happened and what to try. **Copy error** copies the technical details
+so you can send them to whoever supports the app.
+
+Common cases:
+
+* **"xe.gr / spitogatos.gr asked us to slow down."** The site is limiting how fast it can be read. The
+  app waits and continues on its own. If it still refuses, the other site's results are kept and you
+  can search again later.
+* **"Could not sign in to the CRM."** Check the username and password in **Settings**.
+* **"Google Chrome was not found."** Install Chrome, or set its location in **Settings → Advanced**
+  (visible in developer mode).
+
+---
+
+## Developer mode
+
+Press **Ctrl + Shift + D** (or turn it on in **Settings**) to reveal what happens behind the scenes:
+
+* **Live log**: every step, request and decision.
+* **Raw data**: for each listing, the scraped data and the exact payload sent to the CRM.
+* **Created in CRM**: everything the app has created. You can delete records from here, and only
+  records the app created can ever be deleted this way.
+* **Advanced settings**:
+  * *Dry run*: prepare everything but send nothing.
+  * *Show the search browser*.
+  * *Search pace*: slower is gentler on the websites.
+  * *Photos per listing*.
+  * *Chrome location*.
+
+---
+
+## Project layout
+
+```
+backend/    Python (FastAPI) — scraping → processing → CRM entry
+frontend/   Desktop app (Electron + React + HeroUI)
+scripts/    setup / start helpers
+```
+
+Run the backend tests with `cd backend && .venv/bin/python -m pytest`. A live test against the real
+websites and CRM is included but only runs when asked to; see `backend/tests/test_live_e2e.py`.
