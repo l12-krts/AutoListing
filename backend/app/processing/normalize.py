@@ -73,6 +73,7 @@ def spitogatos_property_type(category: Optional[str], subtype) -> str:
 import html as _html
 import re as _re
 
+from ..i18n import L
 from ..models import Listing, Location, Owner
 from .vocab import (
     PROPERTY_TYPES as _PT,
@@ -122,6 +123,25 @@ def clean_text(text: Optional[str]) -> str:
     t = _re.sub(r"[ \t]+", " ", t)
     t = _re.sub(r"\n{3,}", "\n\n", t)
     return t.strip()
+
+
+_GREEK_MONTHS = {
+    "ΙΑΝΟΥΑΡΙΟΥ": 1, "ΦΕΒΡΟΥΑΡΙΟΥ": 2, "ΜΑΡΤΙΟΥ": 3, "ΑΠΡΙΛΙΟΥ": 4, "ΜΑΙΟΥ": 5, "ΙΟΥΝΙΟΥ": 6,
+    "ΙΟΥΛΙΟΥ": 7, "ΑΥΓΟΥΣΤΟΥ": 8, "ΣΕΠΤΕΜΒΡΙΟΥ": 9, "ΟΚΤΩΒΡΙΟΥ": 10, "ΝΟΕΜΒΡΙΟΥ": 11, "ΔΕΚΕΜΒΡΙΟΥ": 12,
+}
+
+
+def parse_date(value) -> Optional[str]:
+    """ISO date (YYYY-MM-DD) from '2026-04-27 11:25:33', '2026-10-09T14:34:17Z' or '9 Οκτωβρίου 2026'."""
+    if not value or not isinstance(value, str):
+        return None
+    m = _re.match(r"^\s*(\d{4})-(\d{2})-(\d{2})", value)
+    if m:
+        return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
+    m = _re.match(r"^\s*(\d{1,2})\s+(\S+)\s+(\d{4})", value)
+    if m and fold(m.group(2)) in _GREEK_MONTHS:
+        return f"{m.group(3)}-{_GREEK_MONTHS[fold(m.group(2))]:02d}-{int(m.group(1)):02d}"
+    return None
 
 
 def split_area(text: Optional[str]) -> tuple[Optional[str], Optional[str]]:
@@ -225,6 +245,10 @@ def parking_label(kind: Optional[str], spots: Optional[int]) -> Optional[str]:
     return base
 
 
+MISSING_SIZE = L("The ad has no area (τ.μ.), which the CRM requires.",
+                 "Η αγγελία δεν έχει εμβαδόν (τ.μ.), που το CRM το απαιτεί.")
+
+
 def _finish(listing: Listing) -> Listing:
     """Shared clean-up + validation warnings."""
     if listing.property_type in _PT:
@@ -235,13 +259,13 @@ def _finish(listing: Listing) -> Listing:
     if not listing.title:
         listing.title = listing.summary()
     if not listing.size_sqm:
-        listing.warnings.append("The ad has no area (τ.μ.), which the CRM requires.")
+        listing.warnings.append(MISSING_SIZE)
     if not listing.price:
-        listing.warnings.append("The ad has no price.")
+        listing.warnings.append(L("The ad has no price.", "Η αγγελία δεν έχει τιμή."))
     if not listing.owner.phone:
-        listing.warnings.append("No owner phone number was published.")
+        listing.warnings.append(L("No owner phone number was published.", "Δεν δημοσιεύτηκε τηλέφωνο ιδιοκτήτη."))
     if not listing.images:
-        listing.warnings.append("The ad has no photos.")
+        listing.warnings.append(L("The ad has no photos.", "Η αγγελία δεν έχει φωτογραφίες."))
     return listing
 
 
@@ -355,6 +379,8 @@ def normalize_xe(raw: dict, transaction: str = "sale", category: str = "resident
             street=addr.get("street"), street_no=addr.get("street_no"), zipcode=addr.get("zipcode"),
             lat=merged.get("geo_lat"), lng=merged.get("geo_lng"), exact=not merged.get("geo_is_address_hidden", True),
         ),
+        created_at=parse_date(d.get("creation_date")) or parse_date(ld.get("datePosted"))
+        or parse_date(d.get("publication_start_date")),
         published_at=ld.get("datePosted") or d.get("publication_start_date"),
         raw=raw,
     )
@@ -521,6 +547,7 @@ def normalize_spitogatos(raw: dict, transaction: str = "sale") -> Listing:
             street=addr.get("street"), street_no=addr.get("street_no"), zipcode=addr.get("zipcode"),
             lat=d.get("latitude"), lng=d.get("longitude"), exact=(d.get("geocodeType") == "exact"),
         ),
+        created_at=parse_date(d.get("uploaded")) or parse_date(d.get("firstPublishDate")),
         published_at=d.get("firstPublishDate") or d.get("uploaded"),
         updated_at=d.get("modified"),
         raw=raw,

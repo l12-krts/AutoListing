@@ -8,7 +8,7 @@ Opt-in only, because it creates (and then deletes) one real listing in the live 
 What it checks:
 1. a real spitogatos.gr search returns only private listings, normalised and matched to CRM locations;
 2. one listing whose owner is not yet in the CRM is created as Ιδιωτικό-Εμπιστευτικό with its
-   contact, internal note and photos;
+   contact, remarks (ad date + link), internal note and photos;
 3. the CRM shows exactly what was sent;
 4. the clean-up deletes that listing and contact and nothing else.
 """
@@ -31,6 +31,7 @@ def test_live_pipeline_create_verify_delete():
     from app.config import settings_store
     from app.ledger import ledger
     from app.models import SearchCriteria
+    from app.processing.mapping import entrust_remarks
 
     settings_store.update({
         "crm_username": os.environ["AUTOLISTING_LIVE_CRM_USERNAME"],
@@ -84,6 +85,8 @@ def test_live_pipeline_create_verify_delete():
         assert int(detail["Size"]) == int(round(target.size_sqm))
         assert int(detail["CurrentPrice"]) == int(target.price)
         assert detail["EntrustCust"][0]["Customerid"] == target.crm.customer_id
+        # Στοιχεία Ανάθεσης → Παρατηρήσεις: the ad's creation date, then the ad link
+        assert detail["EntrustCust"][0]["Comments"] == entrust_remarks(target)
         assert len(crm.listing_photos(listing_id)) == target.crm.photos_uploaded > 0
         notes = crm.listing_notes(listing_id)
         assert any("[ΔΟΚΙΜΗ AutoListing]" in n.get("Comment", "") for n in notes)

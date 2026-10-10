@@ -15,7 +15,8 @@ You pick what you are looking for, press one button, and the app:
    * status **Ιδιωτικό-Εμπιστευτικό (Διαθέσιμο)**
    * the owner saved as a contact (an existing contact is reused, never changed)
    * up to 20 photos
-   * an internal note with the link to the original ad
+   * in **Στοιχεία Ανάθεσης → Παρατηρήσεις**: the date the ad was created, then the link to the original ad
+   * an internal note with the source and the owner's details
 
 ---
 
@@ -48,7 +49,9 @@ only on your computer, in `~/.autolisting/settings.json`.
    * Sale or rent, and homes, commercial or land.
    * Optionally the type (Διαμέρισμα, Μεζονέτα, …).
    * One or more **areas**. Χαλάνδρι is pre-selected; nearby areas are one click away.
-   * Optional ranges for price, size, bedrooms and bathrooms.
+   * Optional ranges for price, size, bedrooms, bathrooms and **floor**.
+   * **Ad posted**: only ads created in the last 24 hours, 3/7/14/30 days or 3 months. This also makes the
+     search much faster.
 2. Press **Find private listings** and let it work. You can watch each step and see listings
    appear as they are found. A big area can take several minutes, because both sites list agencies
    first and private ads are only a few percent of all ads, so every page has to be checked.
@@ -66,11 +69,20 @@ so you can send them to whoever supports the app.
 Common cases:
 
 * **"xe.gr / spitogatos.gr asked us to slow down."** The site is limiting how fast it can be read. The
-  app waits and continues on its own. If it still refuses, the other site's results are kept and you
-  can search again later.
+  app waits (up to about 12 minutes for xe.gr) and continues on its own. If the site still refuses,
+  everything found until then is kept, together with the other site's results, and you can search
+  again in 10–15 minutes. xe.gr is the stricter one: several big searches in a row can trigger it, and
+  the **Ad posted** filter helps a lot because far fewer pages are read.
 * **"Could not sign in to the CRM."** Check the username and password in **Settings**.
 * **"Google Chrome was not found."** Install Chrome, or set its location in **Settings → Advanced**
   (visible in developer mode).
+
+---
+
+### Language
+
+The app is available in **Greek and English**. Switch with the **ΕΛ / EN** button at the top or in
+**Settings**. It starts in Greek on a Greek computer.
 
 ---
 

@@ -1,5 +1,9 @@
 // Mirrors backend/app/models.py and the API responses.
 
+import type { Text } from "./i18n";
+
+export type { Text };
+
 export type Source = "xe" | "spitogatos";
 export type Transaction = "sale" | "rent";
 export type Category = "residential" | "commercial" | "land";
@@ -30,6 +34,11 @@ export interface SearchCriteria {
   bedrooms_max?: number | null;
   bathrooms_min?: number | null;
   year_min?: number | null;
+  /** -1 = basement, 0 = ground floor, 1… = floor number. */
+  floor_min?: number | null;
+  floor_max?: number | null;
+  /** Only ads created on the site in the last N days. */
+  posted_within_days?: number | null;
   sources: Source[];
   max_results: number;
   max_pages?: number;
@@ -108,10 +117,11 @@ export interface Listing {
   images: string[];
   owner: Owner;
   location: ListingLocation;
+  created_at?: string | null;
   published_at?: string | null;
   status: ListingStatus;
-  status_reason: string;
-  warnings: string[];
+  status_reason: Text;
+  warnings: Text[];
   selected: boolean;
   crm: CRMMatch;
   summary_text: string;
@@ -122,9 +132,9 @@ export type StepStatus = "pending" | "running" | "done" | "error" | "warning" | 
 
 export interface Step {
   id: string;
-  label: string;
+  label: Text;
   status: StepStatus;
-  message: string;
+  message: Text;
   current?: number | null;
   total?: number | null;
   started_at?: string;
@@ -134,9 +144,9 @@ export interface Step {
 
 export interface AppErrorInfo {
   code: string;
-  title: string;
-  message: string;
-  hint?: string;
+  title: Text;
+  message: Text;
+  hint?: Text;
   details?: string;
   time?: string;
 }

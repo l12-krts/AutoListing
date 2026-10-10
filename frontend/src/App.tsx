@@ -1,5 +1,5 @@
 import { Button, Card, Chip, Toast, toast, Tooltip } from "@heroui/react";
-import { Code2, KeyRound, Moon, Settings as SettingsIcon, Sun } from "lucide-react";
+import { Code2, KeyRound, Languages, Moon, Settings as SettingsIcon, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp } from "./components/AppContext";
@@ -13,6 +13,7 @@ import { SearchForm } from "./components/SearchForm";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { useJob } from "./hooks/useJob";
 import { api } from "./lib/api";
+import { useT } from "./lib/i18n";
 import type { AppErrorInfo, Listing, SearchCriteria } from "./lib/types";
 
 const JOB_KEY = "autolisting.jobId";
@@ -42,6 +43,7 @@ function useTheme() {
 
 export default function App() {
   const { devMode, settings, setSettingsOpen, showError, setDevPanelOpen } = useApp();
+  const { t, tx, lang, setLang } = useT();
   const [dark, setDark] = useTheme();
   const [jobId, setJobId] = useState<string | null>(() => {
     try {
@@ -59,14 +61,15 @@ export default function App() {
 
   const onWarning = useCallback(
     (w: AppErrorInfo) => {
-      toast.warning(w.title, {
-        description: w.message,
-        actionProps: { children: "Details", onPress: () => showError(w), variant: "tertiary" },
+      toast.warning(tx(w.title), {
+        description: tx(w.message),
+        actionProps: { children: t("Details"), onPress: () => showError(w), variant: "tertiary" },
       });
     },
-    [showError],
+    [showError, t, tx],
   );
-  const job = useJob(jobId, { onWarning, onError: showError });
+  const forgetJob = useCallback(() => setJobId(null), []);
+  const job = useJob(jobId, { onWarning, onError: showError, onMissing: forgetJob });
 
   useEffect(() => {
     try {
@@ -145,13 +148,13 @@ export default function App() {
     view = (
       <Card className="mx-auto max-w-lg">
         <Card.Header>
-          <Card.Title>Welcome to AutoListing</Card.Title>
-          <Card.Description>Connect your React Real Estate CRM once, and the app takes care of the rest.</Card.Description>
+          <Card.Title>{t("Welcome to AutoListing")}</Card.Title>
+          <Card.Description>{t("Connect your React Real Estate CRM once, and the app takes care of the rest.")}</Card.Description>
         </Card.Header>
         <Card.Footer>
           <Button onPress={() => setSettingsOpen(true)}>
             <KeyRound className="size-4" />
-            Connect the CRM
+            {t("Connect the CRM")}
           </Button>
         </Card.Footer>
       </Card>
@@ -163,7 +166,7 @@ export default function App() {
     key = "running";
     view = (
       <RunView
-        title="Finding private listings"
+        title={t("Finding private listings")}
         steps={job.steps.filter((s) => s.id !== "entry")}
         listings={job.listings}
         startedAt={job.snapshot?.created_at}
@@ -175,9 +178,9 @@ export default function App() {
     key = "submitting";
     view = (
       <RunView
-        title="Adding listings to your CRM"
-        feedLabel={(n) => `${n} in progress or added`}
-        feedHint="Each one gets its owner contact, details and photos."
+        title={t("Adding listings to your CRM")}
+        feedLabel={(n) => t("{n} in progress or added", { n })}
+        feedHint={t("Each one gets its owner contact, details and photos.")}
         steps={job.steps.filter((s) => s.id === "entry")}
         listings={job.listings.filter((l) => ["submitting", "submitted"].includes(l.status))}
         startedAt={job.steps.find((s) => s.id === "entry")?.started_at}
@@ -224,36 +227,45 @@ export default function App() {
             <img src="./icon.svg" alt="" className="size-9" />
             <div>
               <div className="font-semibold leading-tight">AutoListing</div>
-              <div className="text-xs text-muted">Private listings → React Real Estate CRM</div>
+              <div className="text-xs text-muted">{t("Private listings → React Real Estate CRM")}</div>
             </div>
           </button>
           <div className="flex items-center gap-2">
             {devMode ? (
               <Button size="sm" variant="tertiary" onPress={() => setDevPanelOpen(true)}>
                 <Code2 className="size-4" />
-                Developer
+                {t("Developer")}
               </Button>
             ) : null}
             {settings?.dry_run ? (
               <Chip size="sm" color="warning" variant="soft">
-                Dry run
+                {t("Dry run")}
               </Chip>
             ) : null}
             <Tooltip delay={300}>
               <Tooltip.Trigger>
-                <Button isIconOnly size="sm" variant="ghost" aria-label="Toggle dark mode" onPress={() => setDark(!dark)}>
-                  {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+                <Button size="sm" variant="ghost" aria-label={t("Language")} onPress={() => setLang(lang === "el" ? "en" : "el")}>
+                  <Languages className="size-4" />
+                  {lang === "el" ? "EN" : "ΕΛ"}
                 </Button>
               </Tooltip.Trigger>
-              <Tooltip.Content>{dark ? "Light mode" : "Dark mode"}</Tooltip.Content>
+              <Tooltip.Content>{lang === "el" ? "Switch to English" : "Αλλαγή σε Ελληνικά"}</Tooltip.Content>
             </Tooltip>
             <Tooltip delay={300}>
               <Tooltip.Trigger>
-                <Button isIconOnly size="sm" variant="ghost" aria-label="Settings" onPress={() => setSettingsOpen(true)}>
+                <Button isIconOnly size="sm" variant="ghost" aria-label={t("Toggle dark mode")} onPress={() => setDark(!dark)}>
+                  {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+                </Button>
+              </Tooltip.Trigger>
+              <Tooltip.Content>{dark ? t("Light mode") : t("Dark mode")}</Tooltip.Content>
+            </Tooltip>
+            <Tooltip delay={300}>
+              <Tooltip.Trigger>
+                <Button isIconOnly size="sm" variant="ghost" aria-label={t("Settings")} onPress={() => setSettingsOpen(true)}>
                   <SettingsIcon className="size-4" />
                 </Button>
               </Tooltip.Trigger>
-              <Tooltip.Content>Settings</Tooltip.Content>
+              <Tooltip.Content>{t("Settings")}</Tooltip.Content>
             </Tooltip>
           </div>
         </div>

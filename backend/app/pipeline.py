@@ -25,11 +25,13 @@ from .browser import BrowserSession
 from .config import Settings, settings_store
 from .entry.crm import CRMClient
 from .errors import AppError, CancelledError, CRMAuthError, wrap_exception
+from .i18n import L, Text, en, join
 from .ledger import Ledger, ledger as default_ledger
 from .models import SOURCE_LABELS, Listing, SearchCriteria
 from .processing.enrich import DuplicateChecker, LocationResolver, mark_cross_site_duplicates
+from .processing.filters import floor_matches, posted_matches
 from .processing.mapping import customer_payload, listing_payload, note_text
-from .processing.normalize import normalize
+from .processing.normalize import MISSING_SIZE, normalize
 from .scrapers import SCRAPERS
 
 log = logging.getLogger("autolisting.pipeline")
@@ -65,13 +67,13 @@ logging.getLogger("autolisting").setLevel(logging.INFO)
 
 
 STEP_LABELS = {
-    "connect": "Connecting to your CRM",
-    "browser": "Starting the search browser",
-    "xe": "Searching xe.gr",
-    "spitogatos": "Searching spitogatos.gr",
-    "details": "Reading each listing",
-    "match": "Matching with your CRM",
-    "entry": "Creating listings in the CRM",
+    "connect": L("Connecting to your CRM", "Σύνδεση με το CRM"),
+    "browser": L("Starting the search browser", "Εκκίνηση του browser αναζήτησης"),
+    "xe": L("Searching xe.gr", "Αναζήτηση στο xe.gr"),
+    "spitogatos": L("Searching spitogatos.gr", "Αναζήτηση στο spitogatos.gr"),
+    "details": L("Reading each listing", "Ανάγνωση κάθε αγγελίας"),
+    "match": L("Matching with your CRM", "Έλεγχος με το CRM"),
+    "entry": L("Creating listings in the CRM", "Καταχώρηση ακινήτων στο CRM"),
 }
 
 
@@ -97,7 +99,7 @@ class Job:
         with self.lock:
             self.events.append({"seq": len(self.events), "time": _now(), "type": type_, **data})
 
-    def step(self, step_id: str, status: str, message: str = "", current: Optional[int] = None,
+    def step(self, step_id: str, status: str, message: Text = "", current: Optional[int] = None,
              total: Optional[int] = None, error: Optional[dict] = None) -> None:
         with self.lock:
             step = self.steps.setdefault(step_id, {"id": step_id, "label": STEP_LABELS.get(step_id, step_id),
@@ -179,7 +181,7 @@ class JobManager:
             try:
                 target(job, *args)
             except AppError as err:
-                log.error("%s: %s", err.code, err.message)
+                log.error("%s: %s", err.code, en(err.message))
                 job.fail(wrap_exception(err))
             except Exception as exc:  # noqa: BLE001
                 log.exception("Unexpected error")
@@ -193,8 +195,9 @@ class JobManager:
     def start_search(self, criteria: SearchCriteria) -> Job:
         with self._lock:
             if self.active():
-                raise AppError("BUSY", "Already working", "Another search is still running.",
-                               "Wait for it to finish or stop it first.")
+                raise AppError("BUSY", L("Already working", "Εκτελείται ήδη"),
+                               L("Another search is still running.", "Μια άλλη αναζήτηση βρίσκεται σε εξέλιξη."),
+                               L("Wait for it to finish or stop it first.", "Περιμένετε να τελειώσει ή σταματήστε την."))
             job = Job(criteria)
             self.jobs[job.id] = job
             # keep memory bounded
@@ -207,9 +210,11 @@ class JobManager:
     def start_submit(self, job: Job, uids: list[str], test_run: bool = False) -> Job:
         with self._lock:
             if job.state not in ("review", "done"):
-                raise AppError("NOT_READY", "Not ready yet", "The search has not finished yet.")
+                raise AppError("NOT_READY", L("Not ready yet", "Δεν είναι έτοιμο ακόμα"),
+                               L("The search has not finished yet.", "Η αναζήτηση δεν έχει τελειώσει ακόμα."))
             if self.active():
-                raise AppError("BUSY", "Already working", "Another task is still running.")
+                raise AppError("BUSY", L("Already working", "Εκτελείται ήδη"),
+                               L("Another task is still running.", "Μια άλλη εργασία βρίσκεται σε εξέλιξη."))
             job.cancel.clear()
             job.test_run = test_run
             job.set_state("submitting")
@@ -230,34 +235,39 @@ def run_search(job: Job, ledger: Ledger) -> None:
     settings = settings_store.get()
     criteria = job.criteria
     if not criteria.areas:
-        raise AppError("NO_AREA", "Choose an area", "Pick at least one area to search in.")
+        raise AppError("NO_AREA", L("Choose an area", "Επιλέξτε περιοχή"),
+                       L("Pick at least one area to search in.", "Επιλέξτε τουλάχιστον μία περιοχή για αναζήτηση."))
     if not criteria.sources:
-        raise AppError("NO_SOURCE", "Choose a site", "Pick at least one website to search.")
+        raise AppError("NO_SOURCE", L("Choose a site", "Επιλέξτε site"),
+                       L("Pick at least one website to search.", "Επιλέξτε τουλάχιστον ένα site για αναζήτηση."))
 
-    for step_id in ["connect", "browser", *criteria.sources, "details", "match"]:
+    # spitogatos first: xe.gr can block for a long time, and its results should not hold the other site back.
+    sources = sorted(criteria.sources, key=lambda source: source == "xe")
+    for step_id in ["connect", "browser", *sources, "details", "match"]:
         job.step(step_id, "pending")
 
     # 1. CRM (needed for locations + duplicate checks)
-    job.step("connect", "running", "Signing in…")
+    job.step("connect", "running", L("Signing in…", "Σύνδεση…"))
     crm = make_crm(settings)
     try:
         info = crm.login()
     except CRMAuthError:
-        job.step("connect", "error", "The CRM rejected the username or password.")
+        job.step("connect", "error", L("The CRM rejected the username or password.",
+                                       "Το CRM δεν δέχτηκε το όνομα χρήστη ή τον κωδικό."))
         raise
-    job.step("connect", "done", f"Signed in as {info.get('User')}")
+    job.step("connect", "done", L(f"Signed in as {info.get('User')}", f"Συνδεθήκατε ως {info.get('User')}"))
 
     raw_items: list[tuple[str, dict]] = []
     browser = BrowserSession(settings, cancel=job.cancel)
     try:
         # 2. Browser
-        job.step("browser", "running", "Starting Chrome in the background…")
+        job.step("browser", "running", L("Starting Chrome in the background…", "Εκκίνηση του Chrome στο παρασκήνιο…"))
         browser.start()
-        job.step("browser", "done", "Ready")
+        job.step("browser", "done", L("Ready", "Έτοιμο"))
 
         # 3. Scraping, site by site
-        for source in criteria.sources:
-            job.step(source, "running", "Opening the website…")
+        for source in sources:
+            job.step(source, "running", L("Opening the website…", "Άνοιγμα του site…"))
             scraper = SCRAPERS[source](browser, _reporter(job, source))
             try:
                 scraper.open()
@@ -273,7 +283,16 @@ def run_search(job: Job, ledger: Ledger) -> None:
                 job.step(source, "error", err.message, error=err.to_dict())
                 job.warn(err)
                 continue
-            job.step(source, "done", f"{len(summaries)} private listing{'s' if len(summaries) != 1 else ''} found")
+            n = len(summaries)
+            found_text = L(f"{n} private listing{'s' if n != 1 else ''} found",
+                           f"Βρέθηκ{'ε' if n == 1 else 'αν'} {n} ιδιωτικ{'ή αγγελία' if n == 1 else 'ές αγγελίες'}")
+            if scraper.stopped_early:
+                # The site stopped answering part-way: keep what was found and say so.
+                job.step(source, "warning", join([found_text, L("the site stopped answering, so the search is incomplete",
+                                                                "το site σταμάτησε να απαντά, η αναζήτηση είναι ελλιπής")]))
+                job.warn(scraper.stopped_early)
+            else:
+                job.step(source, "done", found_text)
 
             # 4. Details for this site (while the site is open in the browser)
             for summary in summaries:
@@ -283,10 +302,11 @@ def run_search(job: Job, ledger: Ledger) -> None:
         browser.close()
 
     total = len(job.listings)
-    job.step("details", "done", f"{total} listing{'s' if total != 1 else ''} read")
+    job.step("details", "done", L(f"{total} listing{'s' if total != 1 else ''} read",
+                                  f"Διαβάστηκ{'ε' if total == 1 else 'αν'} {total} αγγελί{'α' if total == 1 else 'ες'}"))
 
     # 5. Processing: CRM location + duplicates
-    job.step("match", "running", "Checking locations and duplicates…", 0, total)
+    job.step("match", "running", L("Checking locations and duplicates…", "Έλεγχος περιοχών και διπλοεγγραφών…"), 0, total)
     resolver = LocationResolver(crm)
     dupes = DuplicateChecker(crm, ledger)
     listings = list(job.listings.values())
@@ -296,20 +316,21 @@ def run_search(job: Job, ledger: Ledger) -> None:
             if not resolver.resolve(listing):
                 listing.status = "invalid"
                 listing.selected = False
-                listing.status_reason = "Could not match the area to a CRM location."
+                listing.status_reason = L("Could not match the area to a CRM location.",
+                                          "Η περιοχή δεν αντιστοιχεί σε περιοχή του CRM.")
             elif not listing.size_sqm:
                 listing.status = "invalid"
                 listing.selected = False
-                listing.status_reason = "The ad has no area (τ.μ.), which the CRM requires."
+                listing.status_reason = MISSING_SIZE
             else:
                 dupes.check(listing)
         job.listing_event(listing)
-        job.step("match", "running", f"Checked {i} of {total}", i, total)
+        job.step("match", "running", L(f"Checked {i} of {total}", f"Ελέγχθηκαν {i} από {total}"), i, total)
     mark_cross_site_duplicates(listings)
     for listing in listings:
         job.listing_event(listing)
     ready = sum(1 for l in listings if l.status == "found")
-    job.step("match", "done", f"{ready} ready to add")
+    job.step("match", "done", L(f"{ready} ready to add", f"{ready} έτοιμ{'ο' if ready == 1 else 'α'} για καταχώρηση"))
     crm.close()
 
     job.summary = {
@@ -337,13 +358,21 @@ def _read_details(job: Job, scraper, source: str, summaries: list[dict], offset:
     for i, summary in enumerate(summaries, 1):
         if job.cancel.is_set():
             raise CancelledError()
-        job.step("details", "running", f"{label}: listing {i} of {len(summaries)}", i, len(summaries))
+        job.step("details", "running", L(f"{label}: listing {i} of {len(summaries)}",
+                                         f"{label}: αγγελία {i} από {len(summaries)}"), i, len(summaries))
         try:
             raw = scraper.details(summary)
             listing = normalize(source, raw, criteria.transaction, criteria.category)
+            # The full ad has the exact floor and creation date: check the filters again.
+            if not floor_matches([listing.floor], criteria) or not posted_matches(listing.created_at, criteria):
+                log.info("%s does not match the floor / date filters, skipped", listing.uid)
+                continue
         except CancelledError:
             raise
         except AppError as err:
+            if err.code == "LISTING_GONE":
+                log.info("Skipping a %s ad that was taken down: %s", label, err.details)
+                continue
             job.warn(err)
             if err.code == "SITE_BLOCKED":
                 break
@@ -376,7 +405,7 @@ def _download(url: str) -> tuple[bytes, str]:
 def run_submit(job: Job, uids: list[str], ledger: Ledger) -> None:
     settings = settings_store.get()
     targets = [job.listings[u] for u in uids if u in job.listings and job.listings[u].status in ("found", "failed", "skipped")]
-    job.step("entry", "running", "Signing in to the CRM…", 0, len(targets))
+    job.step("entry", "running", L("Signing in to the CRM…", "Σύνδεση στο CRM…"), 0, len(targets))
     crm = make_crm(settings)
     crm.login()
 
@@ -384,7 +413,8 @@ def run_submit(job: Job, uids: list[str], ledger: Ledger) -> None:
     for i, listing in enumerate(targets, 1):
         if job.cancel.is_set():
             raise CancelledError()
-        job.step("entry", "running", f"Adding {listing.summary()}", i - 1, len(targets))
+        job.step("entry", "running", L(f"Adding {listing.summary()}", f"Καταχώρηση: {listing.summary()}"),
+                 i - 1, len(targets))
         listing.status = "submitting"
         listing.status_reason = ""
         job.listing_event(listing)
@@ -399,11 +429,13 @@ def run_submit(job: Job, uids: list[str], ledger: Ledger) -> None:
             listing.status_reason = err.message
             failed += 1
             job.warn(err)
-            log.error("Failed to add %s: %s", listing.uid, err.message)
+            log.error("Failed to add %s: %s", listing.uid, en(err.message))
         job.listing_event(listing)
 
     job.step("entry", "done" if not failed else "warning",
-             f"{created} added" + (f", {failed} failed" if failed else ""), len(targets), len(targets))
+             L(f"{created} added" + (f", {failed} failed" if failed else ""),
+               f"{created} καταχωρήθηκ{'ε' if created == 1 else 'αν'}" + (f", {failed} απέτυχ{'ε' if failed == 1 else 'αν'}" if failed else "")),
+             len(targets), len(targets))
     crm.close()
     job.summary = {**job.summary, "created": created, "failed": failed, "dry_run": settings.dry_run}
     job.set_state("done")
@@ -413,10 +445,11 @@ def submit_listing(job: Job, crm: CRMClient, ledger: Ledger, listing: Listing, s
                    test_run: bool = False) -> None:
     """Create one listing (and its owner contact) in the CRM."""
     if listing.crm.region_id is None or not listing.size_sqm:
-        raise AppError("INVALID", "Missing data", "This listing is missing its area or location.")
+        raise AppError("INVALID", L("Missing data", "Λείπουν στοιχεία"),
+                       L("This listing is missing its area or location.", "Λείπει το εμβαδόν ή η περιοχή του ακινήτου."))
     if ledger.active_submission(listing.uid):
         listing.status = "duplicate"
-        listing.status_reason = "Already added to the CRM."
+        listing.status_reason = L("Already added to the CRM.", "Έχει ήδη καταχωρηθεί στο CRM.")
         return
 
     if settings.dry_run:
@@ -425,7 +458,7 @@ def submit_listing(job: Job, crm: CRMClient, ledger: Ledger, listing: Listing, s
         listing.raw["crm_payload"] = payload
         listing.raw["crm_customer_payload"] = customer_payload(listing)
         listing.status = "skipped"
-        listing.status_reason = "Dry run: nothing was sent to the CRM."
+        listing.status_reason = L("Dry run: nothing was sent to the CRM.", "Δοκιμαστική εκτέλεση: δεν στάλθηκε τίποτα στο CRM.")
         log.info("Dry run payload built for %s", listing.uid)
         return
 
@@ -472,14 +505,15 @@ def submit_listing(job: Job, crm: CRMClient, ledger: Ledger, listing: Listing, s
                 content, name = _download(url)
                 crm.upload_photo(listing.crm.listing_id, content, name)
                 uploaded += 1
-                job.step("entry", "running", f"Uploading photos for {listing.crm.listing_code} ({uploaded})")
+                job.step("entry", "running", L(f"Uploading photos for {listing.crm.listing_code} ({uploaded})",
+                                               f"Ανέβασμα φωτογραφιών για το {listing.crm.listing_code} ({uploaded})"))
             except Exception as exc:  # noqa: BLE001
                 log.warning("Photo %s skipped: %s", url, exc)
             time.sleep(0.2)
         listing.crm.photos_uploaded = uploaded
         ledger.update(row, photos=uploaded, status="submitted")
         listing.status = "submitted"
-        listing.status_reason = f"Added as {listing.crm.listing_code}"
+        listing.status_reason = L(f"Added as {listing.crm.listing_code}", f"Καταχωρήθηκε με κωδικό {listing.crm.listing_code}")
     except Exception as exc:
         ledger.update(row, status="failed", error=str(exc)[:500])
         raise
@@ -497,7 +531,8 @@ def delete_created(row_ids: list[int], ledger: Ledger = default_ledger) -> list[
         for row_id in row_ids:
             row = ledger.get(row_id)
             if not row or row.get("deleted_at"):
-                results.append({"id": row_id, "ok": False, "message": "Not found in the local record."})
+                results.append({"id": row_id, "ok": False,
+                                "message": L("Not found in the local record.", "Δεν βρέθηκε στο τοπικό αρχείο.")})
                 continue
             messages = []
             ok = True
@@ -507,13 +542,15 @@ def delete_created(row_ids: list[int], ledger: Ledger = default_ledger) -> list[
                     detail = crm.get_listing(code) if code else {}
                     # Safety: only delete when the CRM record is exactly the one we created.
                     if not detail or int(detail.get("ID") or 0) != int(row["crm_listing_id"]):
-                        raise AppError("SAFETY", "Not deleted", "The CRM listing no longer matches our record.",
+                        raise AppError("SAFETY", L("Not deleted", "Δεν διαγράφηκε"),
+                                       L("The CRM listing no longer matches our record.",
+                                         "Το ακίνητο στο CRM δεν ταιριάζει πια με το αρχείο μας."),
                                        details=f"ledger={row.get('crm_listing_id')}/{code} crm={detail.get('ID')}")
                     if int(detail.get("Statusid") or 0) == 3:
-                        messages.append(f"listing {code} was already deleted")
+                        messages.append(L(f"listing {code} was already deleted", f"το ακίνητο {code} είχε ήδη διαγραφεί"))
                     else:
                         crm.delete_listing(int(row["crm_listing_id"]), code)
-                        messages.append(f"listing {code} deleted")
+                        messages.append(L(f"listing {code} deleted", f"το ακίνητο {code} διαγράφηκε"))
                 if row.get("crm_customer_id") and row.get("customer_created"):
                     customer_id = int(row["crm_customer_id"])
                     others = [
@@ -522,16 +559,16 @@ def delete_created(row_ids: list[int], ledger: Ledger = default_ledger) -> list[
                         and int(item.get("Statusid") or 0) != 3
                     ]
                     if ledger.customer_still_used(customer_id, row_id) or others:
-                        messages.append("contact kept (it has other listings)")
+                        messages.append(L("contact kept (it has other listings)", "η επαφή κρατήθηκε (έχει άλλα ακίνητα)"))
                     else:
                         crm.delete_customer(customer_id)
-                        messages.append("contact deleted")
+                        messages.append(L("contact deleted", "η επαφή διαγράφηκε"))
                 ledger.mark_deleted(row_id)
             except Exception as exc:  # noqa: BLE001
                 ok = False
                 messages.append(wrap_exception(exc).message)
                 log.error("Clean-up of ledger row %s failed: %s", row_id, exc)
-            results.append({"id": row_id, "ok": ok, "message": "; ".join(messages)})
+            results.append({"id": row_id, "ok": ok, "message": join(messages)})
     finally:
         crm.close()
     return results

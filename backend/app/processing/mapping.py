@@ -143,7 +143,8 @@ def listing_payload(listing: Listing, *, owner_user_id: Optional[int], listing_c
         "AutoBuild": True,
         "GenerateDescEn": True,
         "PlaceAttrID": None,
-        # ExternalUrl is the CRM's public "presentation page" link; the source ad goes in the note.
+        # ExternalUrl is the CRM's public "presentation page" link; the source ad goes in the
+        # entrustment remarks (EntrustCust.Comments) instead.
         "ExternalUrl": None,
         "U_String_Field_1": None,
         "ForceSelfOwner": False,
@@ -181,7 +182,8 @@ def listing_payload(listing: Listing, *, owner_user_id: Optional[int], listing_c
         "CadastreCheckAgent": None,
         "CadastreCheckRemarks": None,
         # Links the owner contact to the new listing, exactly like the form does.
-        "EntrustCust": {"Entrusmentid": -1, "Listingid": -1, "Customerid": customer_id, "Availability": 0},
+        "EntrustCust": {"Entrusmentid": -1, "Listingid": -1, "Customerid": customer_id, "Availability": 0,
+                        "Comments": entrust_remarks(listing)},
         "Leases": None,
     })
     return payload
@@ -221,6 +223,16 @@ def customer_payload(listing: Listing) -> dict:
         "LanguageID": None,
         "Email": owner.email or None,
     }
+
+
+def entrust_remarks(listing: Listing) -> str:
+    """Στοιχεία Ανάθεσης → Παρατηρήσεις: the ad's creation date, then the ad link. Nothing else."""
+    lines = []
+    if listing.created_at:
+        year, month, day = listing.created_at.split("-")
+        lines.append(f"{day}/{month}/{year}")
+    lines.append(listing.source_url)
+    return "\n".join(lines)
 
 
 def note_text(listing: Listing, test_run: bool = False) -> str:

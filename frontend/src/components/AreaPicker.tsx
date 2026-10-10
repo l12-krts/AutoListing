@@ -2,6 +2,7 @@ import { Button, Collection, ComboBox, Description, EmptyState, Input, Label, Li
 import { MapPin, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type Key } from "react";
 import { api } from "../lib/api";
+import { useT } from "../lib/i18n";
 import type { Area } from "../lib/types";
 import { useApp } from "./AppContext";
 
@@ -15,6 +16,7 @@ interface Props {
 /** Search areas from the CRM's own location list, so every result maps 1:1 to the CRM. */
 export function AreaPicker({ value, onChange }: Props) {
   const { meta, showError } = useApp();
+  const { t } = useT();
   const [input, setInput] = useState("");
   const [items, setItems] = useState<Area[]>([]);
   const [loading, setLoading] = useState(false);
@@ -78,14 +80,14 @@ export function AreaPicker({ value, onChange }: Props) {
         defaultFilter={() => true}
         fullWidth
       >
-        <Label>Areas</Label>
+        <Label>{t("Areas")}</Label>
         <ComboBox.InputGroup>
-          <Input placeholder="Type an area, e.g. Χαλάνδρι, Κηφισιά, Άνω Πατήσια…" />
+          <Input placeholder={t("Type an area, e.g. Χαλάνδρι, Κηφισιά, Άνω Πατήσια…")} />
           {loading ? <Spinner size="sm" className="mr-2" /> : <ComboBox.Trigger />}
         </ComboBox.InputGroup>
-        <Description>Pick one or more cities or neighbourhoods. The list comes from your CRM.</Description>
+        <Description>{t("Pick one or more cities or neighbourhoods. The list comes from your CRM.")}</Description>
         <ComboBox.Popover>
-          <ListBox renderEmptyState={() => <EmptyState>{loading ? "Searching…" : "No matching area"}</EmptyState>}>
+          <ListBox renderEmptyState={() => <EmptyState>{loading ? t("Searching…") : t("No matching area")}</EmptyState>}>
             <Collection items={items}>
               {(item) => (
                 <ListBox.Item id={areaKey(item)} textValue={item.label}>
@@ -102,7 +104,7 @@ export function AreaPicker({ value, onChange }: Props) {
       </ComboBox>
 
       {value.length > 0 ? (
-        <TagGroup aria-label="Selected areas" onRemove={(keys) => onChange(value.filter((a) => !keys.has(areaKey(a))))}>
+        <TagGroup aria-label={t("Selected areas")} onRemove={(keys) => onChange(value.filter((a) => !keys.has(areaKey(a))))}>
           <TagGroup.List items={value}>
             {(area) => (
               <Tag id={areaKey(area)} textValue={area.label}>
@@ -117,7 +119,7 @@ export function AreaPicker({ value, onChange }: Props) {
 
       {suggestions.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted">Nearby:</span>
+          <span className="text-xs text-muted">{t("Nearby:")}</span>
           {suggestions.map((name) => (
             <Button key={name} size="sm" variant="ghost" onPress={() => quickAdd(name)}>
               <Plus className="size-3.5" />

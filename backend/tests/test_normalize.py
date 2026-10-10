@@ -1,3 +1,4 @@
+from app.i18n import en
 from app.processing.normalize import (
     normalize,
     parse_address,
@@ -61,7 +62,7 @@ def test_normalize_xe_rich_listing(xe_raw):
     assert listing.owner.phone == "6900000000"
     assert listing.location.area == "Χαλάνδρι" and listing.location.subarea == "Αγία Άννα"
     assert listing.location.zipcode == "15232" and listing.location.street == "Οδός Δοκιμής"
-    assert "The ad has no photos." in listing.warnings
+    assert "The ad has no photos." in [en(w) for w in listing.warnings]
 
 
 def test_normalize_xe_photos_are_full_size(xe_raw):

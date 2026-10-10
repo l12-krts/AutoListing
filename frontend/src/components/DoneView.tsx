@@ -1,7 +1,8 @@
 import { Button, Card } from "@heroui/react";
 import { CircleCheck, ExternalLink, RotateCcw, TriangleAlert } from "lucide-react";
 import { motion } from "motion/react";
-import { formatPrice, openExternal, plural } from "../lib/format";
+import { formatPrice, openExternal } from "../lib/format";
+import { useT } from "../lib/i18n";
 import type { Listing } from "../lib/types";
 import { StatusChip } from "./ListingCard";
 
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function DoneView({ listings, onOpen, onNewSearch, onBack }: Props) {
+  const { t, tx, tn } = useT();
   const done = listings.filter((l) => ["submitted", "failed", "skipped"].includes(l.status));
   const added = done.filter((l) => l.status === "submitted");
   const failed = done.filter((l) => l.status === "failed");
@@ -31,15 +33,15 @@ export function DoneView({ listings, onOpen, onNewSearch, onBack }: Props) {
         </motion.div>
         <h2 className="text-2xl font-semibold">
           {added.length
-            ? `${plural(added.length, "listing", "listings")} added to your CRM`
+            ? tn(added.length, "{n} listing added to your CRM", "{n} listings added to your CRM")
             : failed.length
-              ? "Nothing was added"
-              : "Done"}
+              ? t("Nothing was added")
+              : t("Done")}
         </h2>
         <p className="text-muted">
           {failed.length
-            ? `${failed.length} could not be added. Open them to see why, or try again.`
-            : "Everything went through. They are marked as Ιδιωτικό-Εμπιστευτικό."}
+            ? t("{n} could not be added. Open them to see why, or try again.", { n: failed.length })
+            : t("Everything went through. They are marked as Ιδιωτικό-Εμπιστευτικό.")}
         </p>
       </div>
 
@@ -59,15 +61,17 @@ export function DoneView({ listings, onOpen, onNewSearch, onBack }: Props) {
                 </button>
                 <div className="text-sm text-muted">
                   {formatPrice(l.price)} · {l.source_label}
-                  {l.crm.listing_code ? ` · Code ${l.crm.listing_code} · ${l.crm.photos_uploaded} photos` : ""}
-                  {l.status === "failed" ? ` · ${l.status_reason}` : ""}
+                  {l.crm.listing_code
+                    ? ` · ${t("Code {code}", { code: l.crm.listing_code })} · ${t("{n} photos", { n: l.crm.photos_uploaded })}`
+                    : ""}
+                  {l.status === "failed" ? ` · ${tx(l.status_reason)}` : ""}
                 </div>
               </div>
               <StatusChip listing={l} />
               {l.crm.url ? (
                 <Button size="sm" variant="tertiary" onPress={() => openExternal(l.crm.url)}>
                   <ExternalLink className="size-4" />
-                  Open
+                  {t("Open")}
                 </Button>
               ) : null}
             </motion.div>
@@ -78,12 +82,12 @@ export function DoneView({ listings, onOpen, onNewSearch, onBack }: Props) {
       <div className="flex justify-center gap-3">
         {failed.length || remaining ? (
           <Button variant="secondary" onPress={onBack}>
-            {remaining ? `Review the remaining ${remaining}` : "Back to the list"}
+            {remaining ? t("Review the remaining {n}", { n: remaining }) : t("Back to the list")}
           </Button>
         ) : null}
         <Button onPress={onNewSearch}>
           <RotateCcw className="size-4" />
-          New search
+          {t("New search")}
         </Button>
       </div>
     </motion.div>

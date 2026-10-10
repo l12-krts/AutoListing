@@ -2,10 +2,12 @@ import { Button, Disclosure, Modal } from "@heroui/react";
 import { Check, Copy, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { copyText } from "../lib/format";
+import { useT } from "../lib/i18n";
 import { useApp } from "./AppContext";
 
 export function ErrorDialog() {
   const { error, clearError, devMode, meta } = useApp();
+  const { t, tx } = useT();
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
@@ -31,17 +33,17 @@ export function ErrorDialog() {
             <Modal.Icon className="bg-danger-soft text-danger">
               <TriangleAlert className="size-5" />
             </Modal.Icon>
-            <Modal.Heading>{error?.title || "Something went wrong"}</Modal.Heading>
+            <Modal.Heading>{tx(error?.title) || t("Something went wrong")}</Modal.Heading>
           </Modal.Header>
           <Modal.Body>
             <div className="flex flex-col gap-3">
-              <p>{error?.message}</p>
-              {error?.hint ? <p className="text-sm text-muted">{error.hint}</p> : null}
+              <p>{tx(error?.message)}</p>
+              {tx(error?.hint) ? <p className="text-sm text-muted">{tx(error?.hint)}</p> : null}
               {error?.details ? (
                 <Disclosure defaultExpanded={devMode}>
                   <Disclosure.Heading>
                     <Button slot="trigger" variant="ghost" size="sm">
-                      Technical details
+                      {t("Technical details")}
                       <Disclosure.Indicator />
                     </Button>
                   </Disclosure.Heading>
@@ -61,9 +63,9 @@ export function ErrorDialog() {
           <Modal.Footer>
             <Button variant="secondary" onPress={copy}>
               {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-              {copied ? "Copied" : "Copy error"}
+              {copied ? t("Copied") : t("Copy error")}
             </Button>
-            <Button slot="close">OK</Button>
+            <Button slot="close">{t("OK")}</Button>
           </Modal.Footer>
         </Modal.Dialog>
       </Modal.Container>

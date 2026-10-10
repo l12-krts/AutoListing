@@ -2,7 +2,7 @@ import { Alert, Button, Card, Checkbox, Modal, ToggleButton, ToggleButtonGroup }
 import { CloudUpload, RotateCcw, SearchX } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
-import { plural } from "../lib/format";
+import { useT } from "../lib/i18n";
 import type { Listing } from "../lib/types";
 import { useApp } from "./AppContext";
 import { ListingCard } from "./ListingCard";
@@ -21,6 +21,7 @@ interface Props {
 
 export function ReviewView({ listings, selected, setSelected, onOpen, onSubmit, onNewSearch, submitting }: Props) {
   const { devMode, settings } = useApp();
+  const { t, tn } = useT();
   const [filter, setFilter] = useState<Filter>("ready");
   const [confirm, setConfirm] = useState(false);
   const [testRun, setTestRun] = useState(false);
@@ -43,11 +44,11 @@ export function ReviewView({ listings, selected, setSelected, onOpen, onSubmit, 
         <Card>
           <Card.Content className="flex flex-col items-center gap-3 py-10 text-center">
             <SearchX className="size-10 text-muted" />
-            <h2 className="text-lg font-semibold">No private listings found</h2>
-            <p className="text-muted">Try a wider price or size range, or add more areas.</p>
+            <h2 className="text-lg font-semibold">{t("No private listings found")}</h2>
+            <p className="text-muted">{t("Try a wider price or size range, or add more areas.")}</p>
             <Button onPress={onNewSearch}>
               <RotateCcw className="size-4" />
-              New search
+              {t("New search")}
             </Button>
           </Card.Content>
         </Card>
@@ -60,11 +61,11 @@ export function ReviewView({ listings, selected, setSelected, onOpen, onSubmit, 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-2xl font-semibold">
-            {plural(ready.length, "listing is", "listings are")} ready for your CRM
+            {tn(ready.length, "{n} listing is ready for your CRM", "{n} listings are ready for your CRM")}
           </h2>
           <p className="text-muted">
-            Found {plural(listings.length, "private listing", "private listings")}.{" "}
-            {skipped.length > 0 ? `${skipped.length} skipped because they are already in the CRM or miss key data.` : ""}
+            {tn(listings.length, "Found {n} private listing.", "Found {n} private listings.")}{" "}
+            {skipped.length > 0 ? t("{n} skipped because they are already in the CRM or miss key data.", { n: skipped.length }) : ""}
           </p>
         </div>
         <ToggleButtonGroup
@@ -74,14 +75,14 @@ export function ReviewView({ listings, selected, setSelected, onOpen, onSubmit, 
           selectedKeys={[filter]}
           onSelectionChange={(keys) => setFilter([...keys][0] as Filter)}
         >
-          <ToggleButton id="ready">Ready ({ready.length})</ToggleButton>
+          <ToggleButton id="ready">{t("Ready ({n})", { n: ready.length })}</ToggleButton>
           <ToggleButton id="skipped">
             <ToggleButtonGroup.Separator />
-            Skipped ({skipped.length})
+            {t("Skipped ({n})", { n: skipped.length })}
           </ToggleButton>
           <ToggleButton id="all">
             <ToggleButtonGroup.Separator />
-            All ({listings.length})
+            {t("All ({n})", { n: listings.length })}
           </ToggleButton>
         </ToggleButtonGroup>
       </div>
@@ -90,8 +91,8 @@ export function ReviewView({ listings, selected, setSelected, onOpen, onSubmit, 
         <Alert status="warning">
           <Alert.Indicator />
           <Alert.Content>
-            <Alert.Title>Dry run is on</Alert.Title>
-            <Alert.Description>Nothing will be sent to the CRM. Turn it off in Settings.</Alert.Description>
+            <Alert.Title>{t("Dry run is on")}</Alert.Title>
+            <Alert.Description>{t("Nothing will be sent to the CRM. Turn it off in Settings.")}</Alert.Description>
           </Alert.Content>
         </Alert>
       ) : null}
@@ -120,21 +121,21 @@ export function ReviewView({ listings, selected, setSelected, onOpen, onSubmit, 
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-4">
           <div className="flex items-center gap-2">
             <Button size="sm" variant="ghost" onPress={() => setSelected(new Set(ready.map((l) => l.uid)))}>
-              Select all
+              {t("Select all")}
             </Button>
             <Button size="sm" variant="ghost" onPress={() => setSelected(new Set())}>
-              Clear
+              {t("Clear")}
             </Button>
-            <span className="text-sm text-muted">{plural(chosen.length, "selected", "selected")}</span>
+            <span className="text-sm text-muted">{t("{n} selected", { n: chosen.length })}</span>
           </div>
           <div className="flex items-center gap-2">
             <Button variant="secondary" onPress={onNewSearch}>
               <RotateCcw className="size-4" />
-              New search
+              {t("New search")}
             </Button>
             <Button isDisabled={chosen.length === 0} isPending={submitting} onPress={() => setConfirm(true)}>
               <CloudUpload className="size-4" />
-              Add {chosen.length || ""} to CRM
+              {chosen.length ? t("Add {n} to CRM", { n: chosen.length }) : t("Add to CRM")}
             </Button>
           </div>
         </div>
@@ -148,12 +149,11 @@ export function ReviewView({ listings, selected, setSelected, onOpen, onSubmit, 
               <Modal.Icon className="bg-accent-soft text-accent">
                 <CloudUpload className="size-5" />
               </Modal.Icon>
-              <Modal.Heading>Add {plural(chosen.length, "listing", "listings")} to the CRM?</Modal.Heading>
+              <Modal.Heading>{tn(chosen.length, "Add {n} listing to the CRM?", "Add {n} listings to the CRM?")}</Modal.Heading>
             </Modal.Header>
             <Modal.Body className="flex flex-col gap-3">
               <p>
-                Each one is created as <b>Ιδιωτικό-Εμπιστευτικό</b> with its photos, and the owner is saved as a
-                contact (existing contacts are reused, never changed).
+                {t("Each one is created as Ιδιωτικό-Εμπιστευτικό with its photos, and the owner is saved as a contact (existing contacts are reused, never changed).")}
               </p>
               {devMode ? (
                 <Checkbox isSelected={testRun} onChange={setTestRun}>
@@ -161,14 +161,14 @@ export function ReviewView({ listings, selected, setSelected, onOpen, onSubmit, 
                     <Checkbox.Control>
                       <Checkbox.Indicator />
                     </Checkbox.Control>
-                    Mark as a test run (adds “[ΔΟΚΙΜΗ]” to the internal note)
+                    {t("Mark as a test run (adds “[ΔΟΚΙΜΗ]” to the internal note)")}
                   </Checkbox.Content>
                 </Checkbox>
               ) : null}
             </Modal.Body>
             <Modal.Footer>
               <Button slot="close" variant="secondary">
-                Cancel
+                {t("Cancel")}
               </Button>
               <Button
                 onPress={async () => {
@@ -179,7 +179,7 @@ export function ReviewView({ listings, selected, setSelected, onOpen, onSubmit, 
                   );
                 }}
               >
-                Add to CRM
+                {t("Add to CRM")}
               </Button>
             </Modal.Footer>
           </Modal.Dialog>

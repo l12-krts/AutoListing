@@ -5,22 +5,23 @@ export const formatPrice = (value?: number | null) => (value ? euro.format(value
 export const formatSize = (value?: number | null) => (value ? `${number.format(value)} m²` : "—");
 export const formatNumber = (value?: number | null) => (value || value === 0 ? number.format(value) : "—");
 
+/** "2026-10-09" → "09/10/2026" (the date format used in the CRM remarks). */
+export function formatDate(iso?: string | null): string {
+  const m = iso?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+}
+
 export function formatPhone(phone?: string | null): string {
   if (!phone) return "";
   if (/^\d{10}$/.test(phone)) return `${phone.slice(0, 3)} ${phone.slice(3, 6)} ${phone.slice(6)}`;
   return phone;
 }
 
-export function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
 export function elapsed(from?: string, to?: string): string {
   if (!from) return "";
   const ms = (to ? new Date(to).getTime() : Date.now()) - new Date(from).getTime();
   const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 60) return `${s}s`;
-  return `${Math.floor(s / 60)}m ${s % 60}s`;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 export function copyText(text: string): Promise<void> {

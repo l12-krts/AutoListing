@@ -1,4 +1,4 @@
-import type { AppErrorInfo, Area, JobEvent, JobSnapshot, LedgerRow, LogEntry, Meta, SearchCriteria, Settings } from "./types";
+import type { AppErrorInfo, Area, JobEvent, JobSnapshot, LedgerRow, LogEntry, Meta, SearchCriteria, Settings, Text } from "./types";
 
 // Electron passes the backend address as ?api=…; the dev server falls back to the default port.
 function resolveApiBase(): string {
@@ -14,7 +14,7 @@ export class ApiError extends Error {
   info: AppErrorInfo;
   status: number;
   constructor(info: AppErrorInfo, status: number) {
-    super(info.message);
+    super(typeof info.message === "string" ? info.message : info.message.en);
     this.info = info;
     this.status = status;
   }
@@ -24,9 +24,15 @@ function networkError(path: string, err: unknown): ApiError {
   return new ApiError(
     {
       code: "BACKEND_UNREACHABLE",
-      title: "The app's engine is not responding",
-      message: "AutoListing could not reach its background service.",
-      hint: "Restart the app. If it keeps happening, copy the error and send it to support.",
+      title: { en: "The app's engine is not responding", el: "Η μηχανή της εφαρμογής δεν απαντά" },
+      message: {
+        en: "AutoListing could not reach its background service.",
+        el: "Το AutoListing δεν μπόρεσε να συνδεθεί με την υπηρεσία παρασκηνίου.",
+      },
+      hint: {
+        en: "Restart the app. If it keeps happening, copy the error and send it to support.",
+        el: "Επανεκκινήστε την εφαρμογή. Αν συνεχίσει, αντιγράψτε το σφάλμα και στείλτε το στην υποστήριξη.",
+      },
       details: `${API_BASE}${path}\n${err instanceof Error ? err.stack || err.message : String(err)}`,
       time: new Date().toISOString(),
     },
@@ -56,8 +62,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(
       info || {
         code: `HTTP_${res.status}`,
-        title: "Something went wrong",
-        message: `The request failed (HTTP ${res.status}).`,
+        title: { en: "Something went wrong", el: "Κάτι πήγε στραβά" },
+        message: { en: `The request failed (HTTP ${res.status}).`, el: `Το αίτημα απέτυχε (HTTP ${res.status}).` },
         details: `${init?.method || "GET"} ${path}\n${text.slice(0, 4000)}`,
         time: new Date().toISOString(),
       },
@@ -92,7 +98,7 @@ export const api = {
   cancel: (id: string) => request<{ ok: boolean }>(`/api/jobs/${id}/cancel`, { method: "POST" }),
   ledger: (includeDeleted = false) => request<LedgerRow[]>(`/api/ledger?include_deleted=${includeDeleted}`),
   deleteCreated: (ids: number[]) =>
-    request<{ id: number; ok: boolean; message: string }[]>("/api/ledger/delete", {
+    request<{ id: number; ok: boolean; message: Text }[]>("/api/ledger/delete", {
       method: "POST",
       body: JSON.stringify({ ids }),
     }),

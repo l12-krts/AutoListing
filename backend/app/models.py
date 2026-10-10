@@ -11,6 +11,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from .i18n import Text
+
 Source = Literal["xe", "spitogatos"]
 Transaction = Literal["sale", "rent"]
 Category = Literal["residential", "commercial", "land"]
@@ -44,6 +46,11 @@ class SearchCriteria(BaseModel):
     bedrooms_max: Optional[int] = None
     bathrooms_min: Optional[int] = None
     year_min: Optional[int] = None
+    # Floor range: -1 = basement, 0 = ground floor, 1… = floor number; 12 = "12th and above".
+    floor_min: Optional[int] = Field(default=None, ge=-1, le=12)
+    floor_max: Optional[int] = Field(default=None, ge=-1, le=12)
+    # Only ads created on the site in the last N days.
+    posted_within_days: Optional[int] = Field(default=None, ge=1, le=365)
     sources: list[Source] = Field(default_factory=lambda: ["xe", "spitogatos"])
     # Stop collecting once this many private listings were found per site (keeps runs short).
     max_results: int = Field(default=100, ge=1, le=500)
@@ -143,12 +150,13 @@ class Listing(BaseModel):
     owner: Owner = Field(default_factory=Owner)
     location: Location = Field(default_factory=Location)
 
+    created_at: Optional[str] = None  # ISO date (YYYY-MM-DD) the ad was first created on the site
     published_at: Optional[str] = None
     updated_at: Optional[str] = None
 
     status: ListingStatus = "found"
-    status_reason: str = ""
-    warnings: list[str] = Field(default_factory=list)
+    status_reason: Text = ""  # bilingual, see i18n.L
+    warnings: list[Text] = Field(default_factory=list)
     selected: bool = True
     crm: CRMMatch = Field(default_factory=CRMMatch)
 

@@ -2,7 +2,8 @@ import { Button, Chip, Modal, Spinner, Tabs } from "@heroui/react";
 import { Copy, ExternalLink, House } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { copyText, formatNumber, formatPhone, formatPrice, formatSize, openExternal } from "../lib/format";
+import { copyText, formatDate, formatNumber, formatPhone, formatPrice, formatSize, openExternal } from "../lib/format";
+import { useT } from "../lib/i18n";
 import type { Listing } from "../lib/types";
 import { useApp } from "./AppContext";
 import { StatusChip } from "./ListingCard";
@@ -18,12 +19,13 @@ function Row({ label, value }: { label: string; value?: string | number | null }
 }
 
 function Json({ value }: { value: unknown }) {
+  const { t } = useT();
   const text = JSON.stringify(value, null, 2);
   return (
     <div className="relative">
       <Button size="sm" variant="ghost" className="absolute top-2 right-2" onPress={() => copyText(text)}>
         <Copy className="size-3.5" />
-        Copy
+        {t("Copy")}
       </Button>
       <pre className="max-h-[50vh] overflow-auto rounded-lg bg-default p-3 text-xs">{text}</pre>
     </div>
@@ -38,6 +40,7 @@ interface Props {
 
 export function ListingDetails({ jobId, listing, onClose }: Props) {
   const { devMode, meta, showError } = useApp();
+  const { t, tx } = useT();
   const [raw, setRaw] = useState<Record<string, unknown> | null>(null);
   const [loadingRaw, setLoadingRaw] = useState(false);
 
@@ -80,22 +83,22 @@ export function ListingDetails({ jobId, listing, onClose }: Props) {
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                   <StatusChip listing={listing} />
                   <Chip size="sm">{listing.source_label}</Chip>
-                  {listing.status_reason ? <span className="text-sm text-muted">{listing.status_reason}</span> : null}
+                  {tx(listing.status_reason) ? <span className="text-sm text-muted">{tx(listing.status_reason)}</span> : null}
                 </div>
                 <Tabs onSelectionChange={(key) => key === "dev" && loadRaw()}>
                   <Tabs.ListContainer>
-                    <Tabs.List aria-label="Listing details">
+                    <Tabs.List aria-label={t("Listing details")}>
                       <Tabs.Tab id="overview">
-                        Overview
+                        {t("Overview")}
                         <Tabs.Indicator />
                       </Tabs.Tab>
                       <Tabs.Tab id="owner">
-                        Owner & CRM
+                        {t("Owner & CRM")}
                         <Tabs.Indicator />
                       </Tabs.Tab>
                       {devMode ? (
                         <Tabs.Tab id="dev">
-                          Raw data
+                          {t("Raw data")}
                           <Tabs.Indicator />
                         </Tabs.Tab>
                       ) : null}
@@ -119,29 +122,30 @@ export function ListingDetails({ jobId, listing, onClose }: Props) {
                     ) : null}
                     <div className="grid gap-x-8 sm:grid-cols-2">
                       <div>
-                        <Row label="Purpose" value={listing.transaction === "sale" ? "Sale" : "Rent"} />
-                        <Row label="Area" value={[listing.location.subarea, listing.location.area].filter(Boolean).join(", ")} />
-                        <Row label="Address" value={listing.location.street ? `${listing.location.street} ${listing.location.street_no || ""}`.trim() : null} />
-                        <Row label="Postcode" value={listing.location.zipcode} />
-                        <Row label="Size" value={formatSize(listing.size_sqm)} />
-                        <Row label="Price" value={formatPrice(listing.price)} />
-                        <Row label="Price / m²" value={listing.price && listing.size_sqm ? formatPrice(Math.round(listing.price / listing.size_sqm)) : null} />
-                        <Row label="Plot" value={listing.plot_area ? formatSize(listing.plot_area) : null} />
+                        <Row label={t("Purpose")} value={listing.transaction === "sale" ? t("Sale") : t("Rent")} />
+                        <Row label={t("Area")} value={[listing.location.subarea, listing.location.area].filter(Boolean).join(", ")} />
+                        <Row label={t("Address")} value={listing.location.street ? `${listing.location.street} ${listing.location.street_no || ""}`.trim() : null} />
+                        <Row label={t("Postcode")} value={listing.location.zipcode} />
+                        <Row label={t("Size")} value={formatSize(listing.size_sqm)} />
+                        <Row label={t("Price")} value={formatPrice(listing.price)} />
+                        <Row label={t("Price / m²")} value={listing.price && listing.size_sqm ? formatPrice(Math.round(listing.price / listing.size_sqm)) : null} />
+                        <Row label={t("Plot")} value={listing.plot_area ? formatSize(listing.plot_area) : null} />
+                        <Row label={t("Ad created")} value={formatDate(listing.created_at)} />
                       </div>
                       <div>
-                        <Row label="Bedrooms" value={listing.bedrooms} />
-                        <Row label="Bathrooms" value={listing.bathrooms} />
-                        <Row label="WC" value={listing.wc} />
-                        <Row label="Floor" value={listing.floor} />
-                        <Row label="Levels" value={listing.levels} />
-                        <Row label="Built" value={listing.under_construction ? "Under construction" : listing.year_built} />
-                        <Row label="Renovated" value={listing.renovation_year} />
-                        <Row label="Condition" value={listing.condition} />
-                        <Row label="Energy class" value={listing.energy_class} />
-                        <Row label="Heating" value={[listing.heating_type, listing.heating_medium].filter(Boolean).join(" · ")} />
-                        <Row label="Parking" value={listing.parking} />
-                        <Row label="Furnished" value={listing.furnished} />
-                        <Row label="Monthly fees" value={listing.monthly_fees ? `${formatNumber(listing.monthly_fees)} €` : null} />
+                        <Row label={t("Bedrooms")} value={listing.bedrooms} />
+                        <Row label={t("Bathrooms")} value={listing.bathrooms} />
+                        <Row label={t("WC")} value={listing.wc} />
+                        <Row label={t("Floor")} value={listing.floor} />
+                        <Row label={t("Levels")} value={listing.levels} />
+                        <Row label={t("Built")} value={listing.under_construction ? t("Under construction") : listing.year_built} />
+                        <Row label={t("Renovated")} value={listing.renovation_year} />
+                        <Row label={t("Condition")} value={listing.condition} />
+                        <Row label={t("Energy class")} value={listing.energy_class} />
+                        <Row label={t("Heating")} value={[listing.heating_type, listing.heating_medium].filter(Boolean).join(" · ")} />
+                        <Row label={t("Parking")} value={listing.parking} />
+                        <Row label={t("Furnished")} value={listing.furnished} />
+                        <Row label={t("Monthly fees")} value={listing.monthly_fees ? `${formatNumber(listing.monthly_fees)} €` : null} />
                       </div>
                     </div>
                     {features.length > 0 ? (
@@ -156,35 +160,39 @@ export function ListingDetails({ jobId, listing, onClose }: Props) {
                     {listing.description ? (
                       <p className="text-sm whitespace-pre-line">{listing.description}</p>
                     ) : (
-                      <p className="text-sm text-muted">The ad has no description.</p>
+                      <p className="text-sm text-muted">{t("The ad has no description.")}</p>
                     )}
                     {listing.warnings.length > 0 ? (
                       <ul className="list-disc pl-5 text-sm text-warning">
                         {listing.warnings.map((w) => (
-                          <li key={w}>{w}</li>
+                          <li key={tx(w)}>{tx(w)}</li>
                         ))}
                       </ul>
                     ) : null}
                   </Tabs.Panel>
 
                   <Tabs.Panel id="owner" className="flex flex-col gap-1 pt-4">
-                    <Row label="Owner" value={listing.owner.name || "Private owner (name not published)"} />
-                    <Row label="Phone" value={formatPhone(listing.owner.phone) || "Not published"} />
-                    <Row label="E-mail" value={listing.owner.email} />
-                    <Row label="CRM location" value={listing.crm.location_label} />
+                    <Row label={t("Owner")} value={listing.owner.name || t("Private owner (name not published)")} />
+                    <Row label={t("Phone")} value={formatPhone(listing.owner.phone) || t("Not published")} />
+                    <Row label={t("E-mail")} value={listing.owner.email} />
+                    <Row label={t("CRM location")} value={listing.crm.location_label} />
                     <Row
-                      label="CRM contact"
+                      label={t("CRM contact")}
                       value={
                         listing.crm.customer_id
-                          ? `#${listing.crm.customer_id}${listing.crm.customer_created ? " (new)" : " (existing)"}`
+                          ? `#${listing.crm.customer_id} ${listing.crm.customer_created ? t("(new)") : t("(existing)")}`
                           : listing.crm.existing_customer_id
-                            ? `Already in CRM: ${listing.crm.existing_customer_name || ""} #${listing.crm.existing_customer_id}`
-                            : "Will be created"
+                            ? t("Already in CRM: {name} #{id}", {
+                                name: listing.crm.existing_customer_name || "",
+                                id: listing.crm.existing_customer_id,
+                              })
+                            : t("Will be created")
                       }
                     />
-                    <Row label="CRM listing" value={listing.crm.listing_code ? `Code ${listing.crm.listing_code}` : null} />
-                    <Row label="Photos uploaded" value={listing.crm.listing_code ? listing.crm.photos_uploaded : null} />
-                    <Row label="Status in CRM" value="Ιδιωτικό-Εμπιστευτικό (Διαθέσιμο)" />
+                    <Row label={t("CRM listing")} value={listing.crm.listing_code ? t("Code {code}", { code: listing.crm.listing_code }) : null} />
+                    <Row label={t("Photos uploaded")} value={listing.crm.listing_code ? listing.crm.photos_uploaded : null} />
+                    <Row label={t("Status in CRM")} value="Ιδιωτικό-Εμπιστευτικό (Διαθέσιμο)" />
+                    <Row label={t("Remarks (Στοιχεία Ανάθεσης)")} value={[formatDate(listing.created_at), listing.source_url].filter(Boolean).join(" · ")} />
                   </Tabs.Panel>
 
                   {devMode ? (
@@ -194,13 +202,13 @@ export function ListingDetails({ jobId, listing, onClose }: Props) {
                         <>
                           {(raw.raw as Record<string, unknown>)?.crm_payload ? (
                             <>
-                              <h4 className="font-medium">CRM payload</h4>
+                              <h4 className="font-medium">{t("CRM payload")}</h4>
                               <Json value={(raw.raw as Record<string, unknown>).crm_payload} />
                             </>
                           ) : null}
-                          <h4 className="font-medium">Processed listing</h4>
+                          <h4 className="font-medium">{t("Processed listing")}</h4>
                           <Json value={{ ...raw, raw: undefined }} />
-                          <h4 className="font-medium">Scraped data</h4>
+                          <h4 className="font-medium">{t("Scraped data")}</h4>
                           <Json value={raw.raw} />
                         </>
                       ) : null}
@@ -211,15 +219,15 @@ export function ListingDetails({ jobId, listing, onClose }: Props) {
               <Modal.Footer>
                 <Button variant="secondary" onPress={() => openExternal(listing.source_url)}>
                   <ExternalLink className="size-4" />
-                  Original ad
+                  {t("Original ad")}
                 </Button>
                 {listing.crm.url ? (
                   <Button onPress={() => openExternal(listing.crm.url)}>
                     <ExternalLink className="size-4" />
-                    Open in CRM
+                    {t("Open in CRM")}
                   </Button>
                 ) : (
-                  <Button slot="close">Close</Button>
+                  <Button slot="close">{t("Close")}</Button>
                 )}
               </Modal.Footer>
             </>

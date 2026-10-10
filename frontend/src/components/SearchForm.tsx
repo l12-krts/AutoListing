@@ -3,9 +3,11 @@ import { Building2, Home, LandPlot, Sparkles } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { useT, type Lang } from "../lib/i18n";
 import type { Category, SearchCriteria, Source, Transaction } from "../lib/types";
 import { useApp } from "./AppContext";
 import { AreaPicker } from "./AreaPicker";
+import { Choice } from "./Choice";
 import { RangeField } from "./RangeField";
 
 const STORAGE_KEY = "autolisting.criteria";
@@ -23,6 +25,10 @@ export const DEFAULT_CRITERIA: SearchCriteria = {
   bedrooms_max: null,
   bathrooms_min: null,
   year_min: null,
+  floor_min: null,
+  floor_max: null,
+  // Fresh ads by default: far fewer pages to read, so xe.gr is much less likely to block the search.
+  posted_within_days: 30,
   sources: ["xe", "spitogatos"],
   max_results: 100,
 };
@@ -45,6 +51,20 @@ const SOURCES: { id: Source; label: string; hint: string }[] = [
   { id: "spitogatos", label: "spitogatos.gr", hint: "Σπιτόγατος" },
 ];
 
+const ANY = "any";
+
+/** -1 = basement, 0 = ground floor, 1…12 (12 = 12th and above). */
+function floorLabel(n: number, lang: Lang): string {
+  if (lang === "el") return n === -1 ? "Υπόγειο" : n === 0 ? "Ισόγειο" : n === 12 ? "12ος+" : `${n}ος`;
+  if (n === -1) return "Basement";
+  if (n === 0) return "Ground floor";
+  const suffix = n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th";
+  return `${n}${suffix} floor${n === 12 ? "+" : ""}`;
+}
+
+const FLOORS = Array.from({ length: 14 }, (_, i) => i - 1);
+const POSTED_WITHIN = [1, 3, 7, 14, 30, 90];
+
 interface Props {
   onStart: (criteria: SearchCriteria) => Promise<void>;
   busy: boolean;
@@ -52,6 +72,7 @@ interface Props {
 
 export function SearchForm({ onStart, busy }: Props) {
   const { meta } = useApp();
+  const { t, lang } = useT();
   const [c, setC] = useState<SearchCriteria>(loadCriteria);
   const set = (patch: Partial<SearchCriteria>) => setC((prev) => ({ ...prev, ...patch }));
 
@@ -77,37 +98,48 @@ export function SearchForm({ onStart, busy }: Props) {
   }, [c]);
 
   const types = meta?.property_types?.[c.category] || [];
+  const floorOptions = (anyLabel: string) => [
+    { id: ANY, label: anyLabel },
+    ...FLOORS.map((n) => ({ id: String(n), label: floorLabel(n, lang) })),
+  ];
+  const postedOptions = [
+    { id: ANY, label: t("Any time") },
+    ...POSTED_WITHIN.map((d) => ({
+      id: String(d),
+      label: d === 1 ? t("Last 24 hours") : d === 90 ? t("Last 3 months") : t("Last {n} days", { n: d }),
+    })),
+  ];
+  const toNumber = (id: string) => (id === ANY ? null : Number(id));
   const canStart = c.areas.length > 0 && c.sources.length > 0 && !busy;
 
   return (
     <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
       <Card className="mx-auto w-full max-w-3xl">
         <Card.Header>
-          <Card.Title>What are you looking for?</Card.Title>
+          <Card.Title>{t("What are you looking for?")}</Card.Title>
           <Card.Description>
-            AutoListing searches xe.gr and spitogatos.gr, keeps only ads posted by private owners and prepares them
-            for your CRM.
+            {t("AutoListing searches xe.gr and spitogatos.gr, keeps only ads posted by private owners and prepares them for your CRM.")}
           </Card.Description>
         </Card.Header>
         <Card.Content className="flex flex-col gap-6">
           <div className="flex flex-wrap gap-6">
             <div className="flex flex-col gap-1.5">
-              <Label>Purpose</Label>
+              <Label>{t("Purpose")}</Label>
               <ToggleButtonGroup
                 selectionMode="single"
                 disallowEmptySelection
                 selectedKeys={[c.transaction]}
                 onSelectionChange={(keys) => set({ transaction: [...keys][0] as Transaction })}
               >
-                <ToggleButton id="sale">For sale</ToggleButton>
+                <ToggleButton id="sale">{t("For sale")}</ToggleButton>
                 <ToggleButton id="rent">
                   <ToggleButtonGroup.Separator />
-                  For rent
+                  {t("For rent")}
                 </ToggleButton>
               </ToggleButtonGroup>
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label>Property</Label>
+              <Label>{t("Property")}</Label>
               <ToggleButtonGroup
                 selectionMode="single"
                 disallowEmptySelection
@@ -116,17 +148,17 @@ export function SearchForm({ onStart, busy }: Props) {
               >
                 <ToggleButton id="residential">
                   <Home className="size-4" />
-                  Homes
+                  {t("Homes")}
                 </ToggleButton>
                 <ToggleButton id="commercial">
                   <ToggleButtonGroup.Separator />
                   <Building2 className="size-4" />
-                  Commercial
+                  {t("Commercial")}
                 </ToggleButton>
                 <ToggleButton id="land">
                   <ToggleButtonGroup.Separator />
                   <LandPlot className="size-4" />
-                  Land
+                  {t("Land")}
                 </ToggleButton>
               </ToggleButtonGroup>
             </div>
@@ -134,7 +166,7 @@ export function SearchForm({ onStart, busy }: Props) {
 
           {types.length > 0 ? (
             <div className="flex flex-col gap-1.5">
-              <Label>Type</Label>
+              <Label>{t("Type")}</Label>
               <ToggleButtonGroup
                 selectionMode="multiple"
                 isDetached
@@ -149,7 +181,7 @@ export function SearchForm({ onStart, busy }: Props) {
                   </ToggleButton>
                 ))}
               </ToggleButtonGroup>
-              <Description>Leave empty to include every type.</Description>
+              <Description>{t("Leave empty to include every type.")}</Description>
             </div>
           ) : null}
 
@@ -159,7 +191,7 @@ export function SearchForm({ onStart, busy }: Props) {
 
           <div className="grid gap-5 sm:grid-cols-2">
             <RangeField
-              label="Price"
+              label={t("Price")}
               min={c.price_min}
               max={c.price_max}
               formatOptions={euro}
@@ -167,7 +199,7 @@ export function SearchForm({ onStart, busy }: Props) {
               onChange={(price_min, price_max) => set({ price_min, price_max })}
             />
             <RangeField
-              label="Size"
+              label={t("Size")}
               min={c.size_min}
               max={c.size_max}
               formatOptions={sqm}
@@ -177,14 +209,14 @@ export function SearchForm({ onStart, busy }: Props) {
             {c.category === "residential" ? (
               <>
                 <RangeField
-                  label="Bedrooms"
+                  label={t("Bedrooms")}
                   min={c.bedrooms_min}
                   max={c.bedrooms_max}
                   maxValue={20}
                   onChange={(bedrooms_min, bedrooms_max) => set({ bedrooms_min, bedrooms_max })}
                 />
                 <RangeField
-                  label="Bathrooms (at least)"
+                  label={t("Bathrooms (at least)")}
                   min={c.bathrooms_min}
                   single
                   maxValue={10}
@@ -192,12 +224,38 @@ export function SearchForm({ onStart, busy }: Props) {
                 />
               </>
             ) : null}
+            {c.category !== "land" ? (
+              <div className="flex flex-col gap-1.5">
+                <Label>{t("Floor")}</Label>
+                <div className="flex items-center gap-2">
+                  <Choice
+                    aria-label={t("Floor from")}
+                    value={c.floor_min == null ? ANY : String(c.floor_min)}
+                    options={floorOptions(t("From"))}
+                    onChange={(id) => set({ floor_min: toNumber(id) })}
+                  />
+                  <span className="text-muted">–</span>
+                  <Choice
+                    aria-label={t("Floor to")}
+                    value={c.floor_max == null ? ANY : String(c.floor_max)}
+                    options={floorOptions(t("To"))}
+                    onChange={(id) => set({ floor_max: toNumber(id) })}
+                  />
+                </div>
+              </div>
+            ) : null}
+            <Choice
+              label={t("Ad posted")}
+              value={c.posted_within_days == null ? ANY : String(c.posted_within_days)}
+              options={postedOptions}
+              onChange={(id) => set({ posted_within_days: toNumber(id) })}
+            />
           </div>
 
           <Disclosure>
             <Disclosure.Heading>
               <Button slot="trigger" variant="ghost" size="sm">
-                More options
+                {t("More options")}
                 <Disclosure.Indicator />
               </Button>
             </Disclosure.Heading>
@@ -205,7 +263,7 @@ export function SearchForm({ onStart, busy }: Props) {
               <Disclosure.Body className="grid gap-5 pt-3 sm:grid-cols-2">
                 {c.category !== "land" ? (
                   <RangeField
-                    label="Built after (year)"
+                    label={t("Built after (year)")}
                     min={c.year_min}
                     single
                     minValue={1900}
@@ -220,7 +278,7 @@ export function SearchForm({ onStart, busy }: Props) {
                   maxValue={500}
                   onChange={(v) => set({ max_results: Number.isFinite(v) ? v : 100 })}
                 >
-                  <Label>Stop after this many private listings per site</Label>
+                  <Label>{t("Stop after this many private listings per site")}</Label>
                   <NumberField.Group>
                     <NumberField.DecrementButton />
                     <NumberField.Input />
@@ -234,7 +292,7 @@ export function SearchForm({ onStart, busy }: Props) {
           <Separator />
 
           <div className="flex flex-col gap-2">
-            <Label>Search on</Label>
+            <Label>{t("Search on")}</Label>
             <div className="flex flex-wrap gap-6">
               {SOURCES.map((s) => (
                 <Checkbox
@@ -257,10 +315,10 @@ export function SearchForm({ onStart, busy }: Props) {
           </div>
         </Card.Content>
         <Card.Footer className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted">Only private owners. No realtors, no agencies.</p>
+          <p className="text-sm text-muted">{t("Only private owners. No realtors, no agencies.")}</p>
           <Button size="lg" isDisabled={!canStart} isPending={busy} onPress={() => onStart(c)}>
             <Sparkles className="size-5" />
-            Find private listings
+            {t("Find private listings")}
           </Button>
         </Card.Footer>
       </Card>

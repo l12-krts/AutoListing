@@ -1,8 +1,9 @@
 import { Button, Card } from "@heroui/react";
-import { ImageOff, Sparkles, Square } from "lucide-react";
+import { ImageOff, Square } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
-import { elapsed, formatPrice, plural } from "../lib/format";
+import { elapsed, formatPrice } from "../lib/format";
+import { useT } from "../lib/i18n";
 import type { Listing, Step } from "../lib/types";
 import { StepList } from "./StepList";
 
@@ -15,29 +16,6 @@ interface Props {
   startedAt?: string;
   onCancel: () => void;
   cancelling: boolean;
-}
-
-function Pulse() {
-  return (
-    <div className="relative flex size-20 items-center justify-center">
-      {[0, 1, 2].map((i) => (
-        <motion.span
-          key={i}
-          className="absolute inset-0 rounded-full border-2 border-accent"
-          initial={{ scale: 0.6, opacity: 0.7 }}
-          animate={{ scale: 1.35, opacity: 0 }}
-          transition={{ duration: 2.4, repeat: Infinity, delay: i * 0.8, ease: "easeOut" }}
-        />
-      ))}
-      <motion.div
-        className="flex size-14 items-center justify-center rounded-full bg-accent text-accent-foreground"
-        animate={{ rotate: [0, 8, -8, 0] }}
-        transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
-      >
-        <Sparkles className="size-7" />
-      </motion.div>
-    </div>
-  );
 }
 
 function MiniListing({ listing }: { listing: Listing }) {
@@ -79,6 +57,7 @@ export function RunView({ title, feedLabel, feedHint, steps, listings, startedAt
     return () => window.clearInterval(t);
   }, []);
 
+  const { t, tx, tn } = useT();
   const running = steps.find((s) => s.status === "running");
   const recent = listings.slice(-6).reverse();
 
@@ -90,29 +69,30 @@ export function RunView({ title, feedLabel, feedHint, steps, listings, startedAt
     >
       <Card>
         <Card.Content className="flex flex-col gap-6 p-2">
-          <div className="flex items-center gap-5">
-            <Pulse />
+          <div className="flex items-center">
             <div className="min-w-0">
               <h2 className="text-xl font-semibold">{title}</h2>
               <AnimatePresence mode="wait">
                 <motion.p
-                  key={running?.label || "working"}
+                  key={running?.id || "working"}
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   className="text-muted"
                 >
-                  {running ? `${running.label}…` : "Working…"}
+                  {running ? `${tx(running.label)}…` : t("Working…")}
                 </motion.p>
               </AnimatePresence>
-              <p className="mt-1 text-xs text-muted">Running for {elapsed(startedAt)}. You can leave this window open and do something else.</p>
+              <p className="mt-1 text-xs text-muted">
+                {t("Running for {time}. You can leave this window open and do something else.", { time: elapsed(startedAt) })}
+              </p>
             </div>
           </div>
           <StepList steps={steps} />
           <div>
             <Button variant="danger-soft" size="sm" onPress={onCancel} isPending={cancelling}>
               <Square className="size-3.5" />
-              Stop
+              {t("Stop")}
             </Button>
           </div>
         </Card.Content>
@@ -128,11 +108,11 @@ export function RunView({ title, feedLabel, feedHint, steps, listings, startedAt
                 animate={{ opacity: 1, y: 0 }}
                 className="inline-block"
               >
-                {feedLabel ? feedLabel(listings.length) : plural(listings.length, "private listing", "private listings")}
+                {feedLabel ? feedLabel(listings.length) : tn(listings.length, "{n} private listing", "{n} private listings")}
               </motion.span>
             </AnimatePresence>
           </Card.Title>
-          <Card.Description>{feedHint || "They appear here as soon as they are read."}</Card.Description>
+          <Card.Description>{feedHint || t("They appear here as soon as they are read.")}</Card.Description>
         </Card.Header>
         <Card.Content className="flex flex-col gap-2">
           {recent.length === 0 ? (
