@@ -16,8 +16,10 @@ import json
 from typing import Optional
 from urllib.parse import urlencode
 
-from ..errors import SiteBlockedError
+from ..errors import SiteBlockedError, SiteError
+from ..i18n import L
 from ..models import Area, SearchCriteria
+from ..processing.filters import floor_matches, posted_matches
 from ..processing.vocab import fold
 from .base import BaseScraper
 
@@ -25,6 +27,34 @@ BASE = "https://www.spitogatos.gr"
 API = f"{BASE}/n_api/v1"
 
 _CATEGORY = {"residential": "residential", "commercial": "commercial", "land": "land"}
+
+
+# The site's own "uploaded within" choices, in days.
+_UPLOADED_TOKENS = [(1, "24hours"), (3, "3days"), (7, "1week"), (30, "1month"), (90, "3months"),
+                    (180, "6months"), (365, "1year")]
+
+
+def uploaded_after_token(days: Optional[int]) -> Optional[str]:
+    """Smallest site choice that covers ``days`` (the exact cut is applied afterwards)."""
+    if not days:
+        return None
+    return next((token for limit, token in _UPLOADED_TOKENS if days <= limit), None)
+
+
+def floor_token(floor: Optional[int], low: bool) -> Optional[str]:
+    """The site's floor choice for our floor number (-1 basement, 0 ground, 12 = 12th and above).
+    The site offers 1-10, then 15, 20…, so 11+ maps to the nearest wider choice."""
+    if floor is None:
+        return None
+    if floor <= -1:
+        return "basement"
+    if floor == 0:
+        return "ground_floor"
+    if floor <= 10:
+        return str(floor)
+    if low:
+        return "10"
+    return None if floor >= 12 else "15"
 
 
 def is_private(item: dict) -> bool:
@@ -91,7 +121,7 @@ class SpitogatosScraper(BaseScraper):
             transient += 1
             self.log.warning("spitogatos.gr returned %s for %s (try %s)", res.status, path, transient)
             if transient >= 3:
-                raise SiteBlockedError("spitogatos.gr", details=f"HTTP {res.status} for {url}\n{res.text[:300]}")
+                raise SiteError("spitogatos.gr", details=f"HTTP {res.status} for {url}\n{res.text[:300]}")
             self.browser.pause(2.0 * transient)
             self._bootstrap()
 
@@ -125,6 +155,12 @@ class SpitogatosScraper(BaseScraper):
             pairs += [("roomsLow", criteria.bedrooms_min), ("roomsHigh", criteria.bedrooms_max),
                       ("constructionYearLow", criteria.year_min)]
         params += [(k, str(v)) for k, v in pairs if v not in (None, "", 0)]
+        if criteria.category != "land":
+            params += [(k, v) for k, v in (("floorNumberLow", floor_token(criteria.floor_min, low=True)),
+                                           ("floorNumberHigh", floor_token(criteria.floor_max, low=False))) if v]
+        uploaded = uploaded_after_token(criteria.posted_within_days)
+        if uploaded:
+            params.append(("dateUploadedAfter", uploaded))
         params += [("sortBy", "datemodified"), ("sortOrder", "desc"), ("offset", str(offset))]
         return params
 
@@ -132,45 +168,67 @@ class SpitogatosScraper(BaseScraper):
         from ..processing.normalize import spitogatos_property_type
 
         found: dict[str, dict] = {}
-        for area in criteria.areas:
-            self.browser.check_cancel()
-            geography_id = self.resolve_area(area)
-            if not geography_id:
-                self.report(f"spitogatos.gr does not know the area “{area.label}”, skipping it", None, None)
-                continue
-            offset = 0
-            page = 1
-            last_page = None
-            while page <= criteria.max_pages and (last_page is None or page <= last_page):
-                data = self._api("/properties/search-results", self._search_params(criteria, geography_id, offset)) or {}
-                items = data.get("data") or []
-                if isinstance(items, dict):
-                    items = items.get("properties") or []
-                pagination = data.get("pagination") or {}
-                last_page = pagination.get("lastPage") or last_page or 1
-                per_page = pagination.get("perPage") or 30
-                for item in items:
-                    if not is_private(item):
-                        continue
-                    if criteria.bathrooms_min and (item.get("no_of_bathrooms") or 0) < criteria.bathrooms_min:
-                        continue
-                    if criteria.property_types:
-                        ptype = spitogatos_property_type(item.get("category"), item.get("subtype"))
-                        if ptype not in criteria.property_types:
-                            continue
-                    item["_area"] = area.model_dump()
-                    found.setdefault(str(item["id"]), item)
-                self.report(
-                    f"spitogatos.gr · {area.label}: page {page} of {last_page}, {len(found)} private so far",
-                    page, last_page,
-                )
-                if len(found) >= criteria.max_results or not items:
+        try:
+            for area in criteria.areas:
+                self.browser.check_cancel()
+                geography_id = self.resolve_area(area)
+                if not geography_id:
+                    self.report(L(f"spitogatos.gr does not know the area “{area.label}”, skipping it",
+                                  f"Το spitogatos.gr δεν γνωρίζει την περιοχή «{area.label}», παραλείπεται"), None, None)
+                    continue
+                self._search_area(criteria, area, geography_id, found, spitogatos_property_type)
+                if len(found) >= criteria.max_results:
                     break
-                page += 1
-                offset += per_page
-            if len(found) >= criteria.max_results:
-                break
+        except SiteBlockedError as err:
+            if not found:
+                raise
+            # Keep what was found before spitogatos.gr stopped answering.
+            self.stopped_early = err
         return list(found.values())[: criteria.max_results]
+
+    def _search_area(self, criteria: SearchCriteria, area: Area, geography_id: int, found: dict,
+                     spitogatos_property_type) -> None:
+        from ..processing.normalize import spitogatos_floor
+
+        offset = 0
+        page = 1
+        last_page = None
+        while page <= criteria.max_pages and (last_page is None or page <= last_page):
+            data = self._api("/properties/search-results", self._search_params(criteria, geography_id, offset)) or {}
+            items = data.get("data") or []
+            if isinstance(items, dict):
+                items = items.get("properties") or []
+            pagination = data.get("pagination") or {}
+            last_page = pagination.get("lastPage") or last_page or 1
+            per_page = pagination.get("perPage") or 30
+            for item in items:
+                if not is_private(item):
+                    continue
+                if criteria.bathrooms_min and (item.get("no_of_bathrooms") or 0) < criteria.bathrooms_min:
+                    continue
+                if criteria.property_types:
+                    ptype = spitogatos_property_type(item.get("category"), item.get("subtype"))
+                    if ptype not in criteria.property_types:
+                        continue
+                if not floor_matches([spitogatos_floor(item.get("floorNumber"))], criteria):
+                    continue
+                if not posted_matches(item.get("uploaded") or item.get("firstPublishDate"), criteria):
+                    continue
+                item["_area"] = area.model_dump()
+                found.setdefault(str(item["id"]), item)
+            self.report(
+                L(f"spitogatos.gr · {area.label}: page {page} of {last_page}, {len(found)} private so far",
+                  f"spitogatos.gr · {area.label}: σελίδα {page} από {last_page}, {len(found)} ιδιωτικές μέχρι τώρα"),
+                page, last_page,
+            )
+            if len(found) >= criteria.max_results or not items:
+                return
+            # Sorted by last change, and an ad changes only after it was uploaded: once the last ad
+            # on a page was last changed before the "ad posted" limit, every later one is older too.
+            if not posted_matches(items[-1].get("modified"), criteria):
+                return
+            page += 1
+            offset += per_page
 
     def details(self, summary: dict) -> dict:
         data = self._api(f"/properties/{summary['id']}") or {}

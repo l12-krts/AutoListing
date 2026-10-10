@@ -3,12 +3,14 @@ import { Copy, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { copyText, openExternal } from "../lib/format";
+import { useT } from "../lib/i18n";
 import type { JobSnapshot, LedgerRow, LogEntry } from "../lib/types";
 import { useApp } from "./AppContext";
 
 const levelColor: Record<string, string> = { ERROR: "text-danger", WARNING: "text-warning", INFO: "text-foreground", DEBUG: "text-muted" };
 
 function LogView({ logs }: { logs: LogEntry[] }) {
+  const { t } = useT();
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
@@ -18,11 +20,11 @@ function LogView({ logs }: { logs: LogEntry[] }) {
       <div className="flex justify-end">
         <Button size="sm" variant="ghost" onPress={() => copyText(logs.map((l) => `${l.time} ${l.level} ${l.logger}: ${l.message}`).join("\n"))}>
           <Copy className="size-3.5" />
-          Copy log
+          {t("Copy log")}
         </Button>
       </div>
       <div className="h-[60vh] overflow-auto rounded-lg bg-default p-3 font-mono text-xs">
-        {logs.length === 0 ? <span className="text-muted">No log lines yet.</span> : null}
+        {logs.length === 0 ? <span className="text-muted">{t("No log lines yet.")}</span> : null}
         {logs.map((l, i) => (
           <div key={i} className={`whitespace-pre-wrap ${levelColor[l.level] || ""}`}>
             <span className="text-muted">{l.time.slice(11, 19)}</span> {l.level.padEnd(7)} <span className="text-muted">{l.logger.replace("autolisting.", "")}</span> {l.message}
@@ -36,6 +38,7 @@ function LogView({ logs }: { logs: LogEntry[] }) {
 
 function LedgerView() {
   const { showError, settings } = useApp();
+  const { t, tx } = useT();
   const [rows, setRows] = useState<LedgerRow[] | null>(null);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [confirm, setConfirm] = useState(false);
@@ -58,7 +61,7 @@ function LedgerView() {
     setBusy(true);
     try {
       const res = await api.deleteCreated([...picked]);
-      setMessages(Object.fromEntries(res.map((r) => [r.id, `${r.ok ? "✓" : "✗"} ${r.message}`])));
+      setMessages(Object.fromEntries(res.map((r) => [r.id, `${r.ok ? "✓" : "✗"} ${tx(r.message)}`])));
       setPicked(new Set());
       await load();
     } catch (err) {
@@ -72,24 +75,24 @@ function LedgerView() {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-muted">
-        Everything AutoListing created in the CRM. Deleting here removes only these records, never anything else.
+        {t("Everything AutoListing created in the CRM. Deleting here removes only these records, never anything else.")}
       </p>
       <div className="flex items-center gap-2">
         <Button size="sm" variant="ghost" onPress={load}>
           <RefreshCw className="size-3.5" />
-          Refresh
+          {t("Refresh")}
         </Button>
         <Button size="sm" variant="danger" isDisabled={picked.size === 0} isPending={busy} onPress={() => setConfirm(true)}>
           <Trash2 className="size-3.5" />
-          Delete {picked.size || ""} from CRM
+          {picked.size ? t("Delete {n} from CRM", { n: picked.size }) : t("Delete from CRM")}
         </Button>
       </div>
       <div className="flex flex-col divide-y divide-separator">
-        {rows.length === 0 ? <span className="py-4 text-sm text-muted">Nothing created yet.</span> : null}
+        {rows.length === 0 ? <span className="py-4 text-sm text-muted">{t("Nothing created yet.")}</span> : null}
         {rows.map((r) => (
           <div key={r.id} className="flex items-start gap-3 py-2 text-sm">
             <Checkbox
-              aria-label={`Select record ${r.id}`}
+              aria-label={t("Select record {id}", { id: r.id })}
               isSelected={picked.has(r.id)}
               onChange={(on) => {
                 const next = new Set(picked);
@@ -107,20 +110,22 @@ function LedgerView() {
             <div className="min-w-0 flex-1">
               <div className="font-medium">{r.summary}</div>
               <div className="text-xs text-muted">
-                {r.crm_listing_code ? `Listing ${r.crm_listing_code}` : "No listing"}
-                {r.crm_customer_id ? ` · contact #${r.crm_customer_id}${r.customer_created ? " (created)" : " (existing)"}` : ""}
-                {` · ${r.photos} photos · ${new Date(r.created_at).toLocaleString()}`}
+                {r.crm_listing_code ? t("Listing {code}", { code: r.crm_listing_code }) : t("No listing")}
+                {r.crm_customer_id
+                  ? ` · ${t("contact #{id}", { id: r.crm_customer_id })} ${r.customer_created ? t("(created)") : t("(existing)")}`
+                  : ""}
+                {` · ${t("{n} photos", { n: r.photos })} · ${new Date(r.created_at).toLocaleString()}`}
               </div>
               {messages[r.id] ? <div className="text-xs">{messages[r.id]}</div> : null}
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              {r.test_run ? <Chip size="sm" color="warning" variant="soft">test</Chip> : null}
+              {r.test_run ? <Chip size="sm" color="warning" variant="soft">{t("test")}</Chip> : null}
               <Chip size="sm" color={r.status === "submitted" ? "success" : r.status === "failed" ? "danger" : "default"} variant="soft">
-                {r.status}
+                {t(r.status)}
               </Chip>
               {r.crm_listing_code && settings ? (
                 <Button size="sm" variant="ghost" onPress={() => openExternal(`${settings.crm_base_url}/panel/edit/${r.crm_listing_code}`)}>
-                  Open
+                  {t("Open")}
                 </Button>
               ) : null}
             </div>
@@ -135,20 +140,19 @@ function LedgerView() {
               <Modal.Icon className="bg-danger-soft text-danger">
                 <Trash2 className="size-5" />
               </Modal.Icon>
-              <Modal.Heading>Delete from the CRM?</Modal.Heading>
+              <Modal.Heading>{t("Delete from the CRM?")}</Modal.Heading>
             </Modal.Header>
             <Modal.Body>
               <p>
-                {picked.size} listing(s) created by AutoListing will be deleted from the CRM, together with the owner
-                contacts AutoListing created for them. Contacts that already existed are kept.
+                {t("{n} listing(s) created by AutoListing will be deleted from the CRM, together with the owner contacts AutoListing created for them. Contacts that already existed are kept.", { n: picked.size })}
               </p>
             </Modal.Body>
             <Modal.Footer>
               <Button slot="close" variant="secondary">
-                Cancel
+                {t("Cancel")}
               </Button>
               <Button variant="danger" onPress={remove}>
-                Delete
+                {t("Delete")}
               </Button>
             </Modal.Footer>
           </Modal.Dialog>
@@ -165,6 +169,7 @@ interface Props {
 
 export function DevPanel({ logs, job }: Props) {
   const { devPanelOpen, setDevPanelOpen } = useApp();
+  const { t } = useT();
   const [globalLogs, setGlobalLogs] = useState<LogEntry[]>([]);
 
   useEffect(() => {
@@ -177,22 +182,22 @@ export function DevPanel({ logs, job }: Props) {
         <Drawer.Dialog className="w-[min(680px,92vw)]">
           <Drawer.CloseTrigger />
           <Drawer.Header>
-            <Drawer.Heading>Developer</Drawer.Heading>
+            <Drawer.Heading>{t("Developer")}</Drawer.Heading>
           </Drawer.Header>
           <Drawer.Body>
             <Tabs>
               <Tabs.ListContainer>
-                <Tabs.List aria-label="Developer tools">
+                <Tabs.List aria-label={t("Developer tools")}>
                   <Tabs.Tab id="log">
-                    Live log
+                    {t("Live log")}
                     <Tabs.Indicator />
                   </Tabs.Tab>
                   <Tabs.Tab id="ledger">
-                    Created in CRM
+                    {t("Created in CRM")}
                     <Tabs.Indicator />
                   </Tabs.Tab>
                   <Tabs.Tab id="job">
-                    Job
+                    {t("Job")}
                     <Tabs.Indicator />
                   </Tabs.Tab>
                 </Tabs.List>
@@ -205,7 +210,7 @@ export function DevPanel({ logs, job }: Props) {
               </Tabs.Panel>
               <Tabs.Panel id="job" className="pt-3">
                 <pre className="h-[60vh] overflow-auto rounded-lg bg-default p-3 text-xs">
-                  {job ? JSON.stringify({ ...job, listings: `${job.listings.length} listings` }, null, 2) : "No job yet."}
+                  {job ? JSON.stringify({ ...job, listings: `${job.listings.length} listings` }, null, 2) : t("No job yet.")}
                 </pre>
               </Tabs.Panel>
             </Tabs>

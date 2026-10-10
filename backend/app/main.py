@@ -17,6 +17,7 @@ from .browser import chrome_major_version, find_chrome
 from .config import settings_store
 from .entry.crm import CRMClient
 from .errors import AppError, wrap_exception
+from .i18n import L
 from .ledger import ledger
 from .models import SearchCriteria
 from .pipeline import LOG_BUFFER, delete_created, manager
@@ -230,7 +231,8 @@ def get_ledger(include_deleted: bool = False):
 def delete_ledger_records(body: DeleteRequest):
     """Delete CRM records that this app created (and only those)."""
     if manager.active():
-        raise AppError("BUSY", "Already working", "Wait for the current task to finish first.")
+        raise AppError("BUSY", L("Already working", "Εκτελείται ήδη"),
+                       L("Wait for the current task to finish first.", "Περιμένετε πρώτα να τελειώσει η τρέχουσα εργασία."))
     return delete_created(body.ids)
 
 

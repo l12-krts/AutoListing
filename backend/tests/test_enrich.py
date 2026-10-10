@@ -1,3 +1,4 @@
+from app.i18n import en
 from app.ledger import Ledger
 from app.models import Area
 from app.processing.enrich import DuplicateChecker, LocationResolver, mark_cross_site_duplicates
@@ -25,7 +26,7 @@ def test_location_falls_back_to_search_area(xe_raw):
     listing.location.area, listing.location.subarea = "Athina", "Κάπου"
     assert LocationResolver(FakeCRM()).resolve(listing)
     assert listing.crm.city_id == 1107 and listing.crm.district_id is None
-    assert any("Placed in" in w for w in listing.warnings)
+    assert any("Placed in" in en(w) for w in listing.warnings)
 
 
 def test_duplicate_when_owner_already_has_similar_listing(tmp_path, xe_raw):
@@ -36,7 +37,7 @@ def test_duplicate_when_owner_already_has_similar_listing(tmp_path, xe_raw):
                                  "ListingTypeDescription": "Πώληση"}]},
     )
     DuplicateChecker(crm, Ledger(tmp_path / "l.db")).check(listing)
-    assert listing.status == "duplicate" and "24000" in listing.status_reason
+    assert listing.status == "duplicate" and "24000" in en(listing.status_reason)
     assert listing.crm.existing_customer_id == 77
 
 
@@ -60,7 +61,7 @@ def test_already_submitted_is_duplicate(tmp_path, xe_raw):
     row = ledger.start(uid=listing.uid, source="xe", source_url="u", summary="s", owner="o", job_id="j", test_run=False)
     ledger.update(row, crm_listing_id=1, crm_listing_code="25000", status="submitted")
     DuplicateChecker(FakeCRM(), ledger).check(listing)
-    assert listing.status == "duplicate" and "25000" in listing.status_reason
+    assert listing.status == "duplicate" and "25000" in en(listing.status_reason)
 
 
 def test_cross_site_duplicates_keep_richer_ad(xe_raw, spitogatos_raw):

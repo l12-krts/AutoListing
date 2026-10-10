@@ -7,7 +7,8 @@ from typing import Optional
 
 from ..entry.crm import CRMClient
 from ..ledger import Ledger
-from ..models import Area, Listing
+from ..i18n import L
+from ..models import SOURCE_LABELS, Area, Listing
 from .vocab import fold
 
 log = logging.getLogger("autolisting.enrich")
@@ -61,7 +62,8 @@ class LocationResolver:
         if search_area and search_area.region_id:
             self._apply(listing, search_area.crm_location_id, search_area.label, search_area.region_id,
                         search_area.county_id, search_area.city_id, search_area.district_id)
-            listing.warnings.append(f"Placed in “{search_area.label}” (the exact neighbourhood was not found in the CRM).")
+            listing.warnings.append(L(f"Placed in “{search_area.label}” (the exact neighbourhood was not found in the CRM).",
+                                      f"Τοποθετήθηκε στο «{search_area.label}» (η ακριβής γειτονιά δεν βρέθηκε στο CRM)."))
             return True
         return False
 
@@ -117,7 +119,9 @@ class DuplicateChecker:
             listing.selected = False
             listing.crm.listing_id = done.get("crm_listing_id")
             listing.crm.listing_code = done.get("crm_listing_code")
-            listing.status_reason = f"Already added to the CRM (code {done.get('crm_listing_code')})."
+            code = done.get("crm_listing_code")
+            listing.status_reason = L(f"Already added to the CRM (code {code}).",
+                                      f"Έχει ήδη καταχωρηθεί στο CRM (κωδικός {code}).")
             return
         phone = listing.owner.phone
         if not phone:
@@ -144,7 +148,9 @@ class DuplicateChecker:
                     listing.status = "duplicate"
                     listing.selected = False
                     code = item.get("ListingCode") or item.get("Code") or item.get("ID")
-                    listing.status_reason = f"The owner is already in the CRM with a similar property (code {code})."
+                    listing.status_reason = L(
+                        f"The owner is already in the CRM with a similar property (code {code}).",
+                        f"Ο ιδιοκτήτης υπάρχει ήδη στο CRM με παρόμοιο ακίνητο (κωδικός {code}).")
                     return
 
 
@@ -164,7 +170,9 @@ def mark_cross_site_duplicates(listings: list[Listing]) -> None:
             if twin:
                 candidate.status = "duplicate"
                 candidate.selected = False
-                candidate.status_reason = f"Same property as the {twin.source} ad, which has more details."
+                site = SOURCE_LABELS.get(twin.source, twin.source)
+                candidate.status_reason = L(f"Same property as the {site} ad, which has more details.",
+                                            f"Ίδιο ακίνητο με την αγγελία του {site}, που έχει περισσότερα στοιχεία.")
                 # Keep any contact detail the richer ad is missing.
                 twin.owner.name = twin.owner.name or candidate.owner.name
                 twin.owner.first_name = twin.owner.first_name or candidate.owner.first_name

@@ -2,17 +2,19 @@ import { Button, Card, Checkbox, Chip, Tooltip } from "@heroui/react";
 import { Bath, BedDouble, CalendarDays, ExternalLink, ImageOff, Info, Layers, Phone, User } from "lucide-react";
 import { motion } from "motion/react";
 import { formatPhone, formatPrice, openExternal } from "../lib/format";
+import { useT } from "../lib/i18n";
 import type { Listing } from "../lib/types";
 
 export function StatusChip({ listing }: { listing: Listing }) {
+  const { t, tx } = useT();
   const map: Record<Listing["status"], { color: "default" | "accent" | "success" | "warning" | "danger"; label: string }> = {
-    found: { color: "accent", label: "Ready" },
-    duplicate: { color: "default", label: "Already in CRM" },
-    invalid: { color: "warning", label: "Missing data" },
-    submitting: { color: "accent", label: "Adding…" },
-    submitted: { color: "success", label: "Added" },
-    failed: { color: "danger", label: "Failed" },
-    skipped: { color: "default", label: "Dry run" },
+    found: { color: "accent", label: t("Ready") },
+    duplicate: { color: "default", label: t("Already in CRM") },
+    invalid: { color: "warning", label: t("Missing data") },
+    submitting: { color: "accent", label: t("Adding…") },
+    submitted: { color: "success", label: t("Added") },
+    failed: { color: "danger", label: t("Failed") },
+    skipped: { color: "default", label: t("Dry run") },
   };
   const s = map[listing.status];
   const chip = (
@@ -20,13 +22,14 @@ export function StatusChip({ listing }: { listing: Listing }) {
       {s.label}
     </Chip>
   );
-  if (!listing.status_reason) return chip;
+  const reason = tx(listing.status_reason);
+  if (!reason) return chip;
   return (
     <Tooltip delay={200}>
       <Tooltip.Trigger>
         <span className="inline-flex">{chip}</span>
       </Tooltip.Trigger>
-      <Tooltip.Content>{listing.status_reason}</Tooltip.Content>
+      <Tooltip.Content>{reason}</Tooltip.Content>
     </Tooltip>
   );
 }
@@ -40,6 +43,7 @@ interface Props {
 }
 
 export function ListingCard({ listing, selectable, selected, onSelectedChange, onOpen }: Props) {
+  const { t } = useT();
   const photo = listing.images[0];
   const owner = listing.owner;
   return (
@@ -59,13 +63,13 @@ export function ListingCard({ listing, selectable, selected, onSelectedChange, o
             </Chip>
             {listing.images.length > 1 ? (
               <Chip size="sm" variant="secondary">
-                {listing.images.length} photos
+                {t("{n} photos", { n: listing.images.length })}
               </Chip>
             ) : null}
           </div>
           {selectable ? (
             <div className="absolute top-2 right-2 rounded-lg bg-surface p-1">
-              <Checkbox aria-label="Add this listing" isSelected={selected} onChange={onSelectedChange}>
+              <Checkbox aria-label={t("Add this listing")} isSelected={selected} onChange={onSelectedChange}>
                 <Checkbox.Content>
                   <Checkbox.Control>
                     <Checkbox.Indicator />
@@ -114,7 +118,7 @@ export function ListingCard({ listing, selectable, selected, onSelectedChange, o
           <div className="flex flex-col gap-0.5 text-sm">
             <span className="inline-flex items-center gap-1.5">
               <User className="size-4 text-muted" />
-              {owner.name || "Private owner"}
+              {owner.name || t("Private owner")}
             </span>
             {owner.phone ? (
               <span className="inline-flex items-center gap-1.5">
@@ -127,17 +131,17 @@ export function ListingCard({ listing, selectable, selected, onSelectedChange, o
         <Card.Footer className="mt-auto gap-2 px-4 pb-4">
           <Button size="sm" variant="secondary" onPress={onOpen}>
             <Info className="size-4" />
-            Details
+            {t("Details")}
           </Button>
           {listing.crm.url ? (
             <Button size="sm" variant="tertiary" onPress={() => openExternal(listing.crm.url)}>
               <ExternalLink className="size-4" />
-              Open in CRM
+              {t("Open in CRM")}
             </Button>
           ) : (
             <Button size="sm" variant="ghost" onPress={() => openExternal(listing.source_url)}>
               <ExternalLink className="size-4" />
-              Original ad
+              {t("Original ad")}
             </Button>
           )}
         </Card.Footer>

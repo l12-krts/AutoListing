@@ -24,6 +24,7 @@ from typing import Any, Optional
 import httpx
 
 from ..errors import CRMAuthError, CRMError
+from ..i18n import L
 
 log = logging.getLogger("autolisting.crm")
 
@@ -57,12 +58,15 @@ class CRMClient:
             try:
                 res = self._client.post("/login", auth=(self.username, self.password), json={})
             except httpx.HTTPError as exc:
-                raise CRMError("The CRM could not be reached.", details=repr(exc),
-                               hint="Check the internet connection and the CRM address in Settings.") from exc
+                raise CRMError(L("The CRM could not be reached.", "Δεν ήταν δυνατή η σύνδεση με το CRM."),
+                               details=repr(exc),
+                               hint=L("Check the internet connection and the CRM address in Settings.",
+                                      "Ελέγξτε τη σύνδεση στο internet και τη διεύθυνση του CRM στις Ρυθμίσεις.")) from exc
             if res.status_code == 401:
                 raise CRMAuthError(f"HTTP 401: {res.text[:200]}")
             if res.status_code >= 400:
-                raise CRMError(f"Login failed with HTTP {res.status_code}.", details=res.text[:1000])
+                raise CRMError(L(f"Login failed with HTTP {res.status_code}.",
+                                 f"Η σύνδεση απέτυχε με HTTP {res.status_code}."), details=res.text[:1000])
             self._logged_in = True
             info = self.call("AdminSvc::Ping", http="GET")
             self.user_id = info.get("UserID") if isinstance(info, dict) else None
@@ -98,21 +102,25 @@ class CRMClient:
                 self.login()
                 continue
             if res.status_code >= 500:
-                last_exc = CRMError(f"{method} failed with HTTP {res.status_code}.", details=res.text[:2000])
+                last_exc = CRMError(L(f"{method} failed with HTTP {res.status_code}.",
+                                      f"Το {method} απέτυχε με HTTP {res.status_code}."), details=res.text[:2000])
                 time.sleep(1.5 * (attempt + 1))
                 continue
             try:
                 body = res.json()
             except ValueError as exc:
-                raise CRMError(f"{method} returned an unexpected answer.", details=res.text[:2000]) from exc
+                raise CRMError(L(f"{method} returned an unexpected answer.", f"Το {method} έδωσε απρόσμενη απάντηση."),
+                               details=res.text[:2000]) from exc
             if isinstance(body, dict) and body.get("success") is False:
                 message = ((body.get("error") or {}).get("message") if isinstance(body.get("error"), dict) else None) or "Unknown error"
-                raise CRMError(f"The CRM refused the request: {message}", details=str(body)[:3000])
+                raise CRMError(L(f"The CRM refused the request: {message}", f"Το CRM απέρριψε το αίτημα: {message}"),
+                               details=str(body)[:3000])
             return body.get("data") if isinstance(body, dict) and "data" in body else body
         if isinstance(last_exc, CRMError):
             raise last_exc
-        raise CRMError("The CRM could not be reached.", details=repr(last_exc),
-                       hint="Check the internet connection and try again.")
+        raise CRMError(L("The CRM could not be reached.", "Δεν ήταν δυνατή η σύνδεση με το CRM."), details=repr(last_exc),
+                       hint=L("Check the internet connection and try again.",
+                              "Ελέγξτε τη σύνδεση στο internet και δοκιμάστε ξανά."))
 
     # -- read helpers -------------------------------------------------------------------
     def search_locations(self, term: str, lang: str = "el") -> list[dict]:
@@ -163,7 +171,8 @@ class CRMClient:
         result = self.call("AdminSvc::UpdateCustomer", {**payload, "Customerid": -1})
         customer_id = result.get("ID") if isinstance(result, dict) else result
         if not customer_id:
-            raise CRMError("The CRM did not return the new contact's id.", details=str(result)[:2000])
+            raise CRMError(L("The CRM did not return the new contact's id.",
+                             "Το CRM δεν επέστρεψε τον κωδικό της νέας επαφής."), details=str(result)[:2000])
         return int(customer_id)
 
     def create_listing(self, payload: dict) -> dict:
@@ -172,7 +181,8 @@ class CRMClient:
             raise ValueError("create_listing only creates new listings (ID must be -1)")
         result = self.call("AdminSvc::UpdateListing", payload, retries=0)
         if not isinstance(result, dict) or not result.get("ID"):
-            raise CRMError("The CRM did not return the new listing's id.", details=str(result)[:2000])
+            raise CRMError(L("The CRM did not return the new listing's id.",
+                             "Το CRM δεν επέστρεψε τον κωδικό του νέου ακινήτου."), details=str(result)[:2000])
         return result
 
     def add_listing_note(self, listing_id: int, text: str) -> None:
@@ -192,7 +202,8 @@ class CRMClient:
                 res = self._client.post(f"/admin/upload?listingid={listing_id}", files={"file": (filename, content, mime)},
                                         timeout=120)
         if res.status_code >= 400 or res.text.strip().upper().startswith("ERR"):
-            raise CRMError(f"A photo upload failed (HTTP {res.status_code}).", details=res.text[:1000])
+            raise CRMError(L(f"A photo upload failed (HTTP {res.status_code}).",
+                             f"Το ανέβασμα μιας φωτογραφίας απέτυχε (HTTP {res.status_code})."), details=res.text[:1000])
 
     def delete_listing(self, listing_id: int, listing_code: str) -> dict:
         """Delete a listing. Only call this for listings recorded in our own ledger."""
@@ -200,7 +211,8 @@ class CRMClient:
         result = self.call("AdminSvc::DeleteListings", {"Listings": [{"ID": listing_id, "ListingCode": listing_code, "Statusid": 3}]})
         failed = (result or {}).get("FailedDeletedListings") if isinstance(result, dict) else None
         if failed:
-            raise CRMError("The CRM did not delete the listing.", details=str(failed)[:2000])
+            raise CRMError(L("The CRM did not delete the listing.", "Το CRM δεν διέγραψε το ακίνητο."),
+                           details=str(failed)[:2000])
         return result or {}
 
     def delete_customer(self, customer_id: int, customer_code: Optional[str] = None) -> None:

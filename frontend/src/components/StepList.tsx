@@ -2,6 +2,7 @@ import { ProgressBar, Spinner } from "@heroui/react";
 import { CircleAlert, CircleCheck, CircleDashed, CircleX } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { elapsed } from "../lib/format";
+import { useT } from "../lib/i18n";
 import type { Step } from "../lib/types";
 import { useApp } from "./AppContext";
 
@@ -36,6 +37,7 @@ function StepIcon({ status }: { status: Step["status"] }) {
 
 export function StepList({ steps }: { steps: Step[] }) {
   const { devMode } = useApp();
+  const { tx } = useT();
   return (
     <ol className="flex flex-col gap-1">
       {steps.map((step, i) => (
@@ -50,28 +52,28 @@ export function StepList({ steps }: { steps: Step[] }) {
           <StepIcon status={step.status} />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex items-baseline justify-between gap-3">
-              <span className={step.status === "running" ? "font-medium" : ""}>{step.label}</span>
+              <span className={step.status === "running" ? "font-medium" : ""}>{tx(step.label)}</span>
               {devMode && step.started_at ? (
                 <span className="shrink-0 font-mono text-xs text-muted">{elapsed(step.started_at, step.finished_at)}</span>
               ) : null}
             </div>
             <AnimatePresence mode="wait" initial={false}>
-              {step.message ? (
+              {tx(step.message) ? (
                 <motion.span
-                  key={step.message}
+                  key={tx(step.message)}
                   initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.18 }}
                   className={`truncate text-sm ${step.status === "error" ? "text-danger" : "text-muted"}`}
                 >
-                  {step.message}
+                  {tx(step.message)}
                 </motion.span>
               ) : null}
             </AnimatePresence>
             {step.status === "running" && step.total ? (
               <ProgressBar
-                aria-label={step.label}
+                aria-label={tx(step.label)}
                 size="sm"
                 value={step.current || 0}
                 maxValue={step.total}

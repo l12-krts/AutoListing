@@ -25,9 +25,12 @@ export function toErrorInfo(err: unknown): AppErrorInfo {
   const e = err instanceof Error ? err : new Error(String(err));
   return {
     code: "UI_ERROR",
-    title: "Something went wrong",
-    message: e.message || "An unexpected problem happened in the app.",
-    hint: "Try again. If it happens again, copy the error and send it to support.",
+    title: { en: "Something went wrong", el: "Κάτι πήγε στραβά" },
+    message: e.message || { en: "An unexpected problem happened in the app.", el: "Παρουσιάστηκε ένα απρόσμενο πρόβλημα στην εφαρμογή." },
+    hint: {
+      en: "Try again. If it happens again, copy the error and send it to support.",
+      el: "Δοκιμάστε ξανά. Αν ξανασυμβεί, αντιγράψτε το σφάλμα και στείλτε το στην υποστήριξη.",
+    },
     details: e.stack || String(err),
     time: new Date().toISOString(),
   };

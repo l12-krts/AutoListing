@@ -23,7 +23,9 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .config import DATA_DIR, Settings
+
 from .errors import BrowserError
+from .i18n import L
 
 log = logging.getLogger("autolisting.browser")
 
@@ -81,8 +83,9 @@ def find_chrome(custom: str = "") -> str:
         if path and Path(path).exists():
             return path
     raise BrowserError(
-        "Google Chrome was not found on this computer.",
-        hint="Install Google Chrome, or set its location in Settings → Advanced.",
+        L("Google Chrome was not found on this computer.", "Το Google Chrome δεν βρέθηκε σε αυτόν τον υπολογιστή."),
+        hint=L("Install Google Chrome, or set its location in Settings → Advanced.",
+               "Εγκαταστήστε το Google Chrome ή ορίστε τη θέση του στις Ρυθμίσεις → Για προχωρημένους."),
     )
 
 
@@ -121,8 +124,10 @@ class _VirtualDisplay:
         xvfb = shutil.which("Xvfb")
         if not xvfb:
             raise BrowserError(
-                "No screen is available for the browser and Xvfb is not installed.",
-                hint="Install Xvfb (apt install xvfb) or run the app on a desktop.",
+                L("No screen is available for the browser and Xvfb is not installed.",
+                  "Δεν υπάρχει οθόνη για τον browser και το Xvfb δεν είναι εγκατεστημένο."),
+                hint=L("Install Xvfb (apt install xvfb) or run the app on a desktop.",
+                       "Εγκαταστήστε το Xvfb (apt install xvfb) ή τρέξτε την εφαρμογή σε υπολογιστή με οθόνη."),
             )
         for num in range(91, 120):
             if Path(f"/tmp/.X{num}-lock").exists():
@@ -136,7 +141,8 @@ class _VirtualDisplay:
                 os.environ["DISPLAY"] = f":{num}"
                 log.info("Started virtual display :%s", num)
                 return
-        raise BrowserError("Could not start a virtual display for the browser.")
+        raise BrowserError(L("Could not start a virtual display for the browser.",
+                             "Δεν ξεκίνησε η εικονική οθόνη για τον browser."))
 
     def stop(self) -> None:
         if self.proc and self.proc.poll() is None:
@@ -217,7 +223,8 @@ class BrowserSession:
         try:
             import undetected_chromedriver as uc
         except ImportError as exc:  # pragma: no cover
-            raise BrowserError("The browser automation package is missing.", details=str(exc)) from exc
+            raise BrowserError(L("The browser automation package is missing.",
+                                 "Λείπει το πακέτο αυτοματισμού του browser."), details=str(exc)) from exc
 
         self.chrome_path = find_chrome(self.settings.chrome_path)
         self.chrome_version = chrome_major_version(self.chrome_path)
@@ -254,7 +261,7 @@ class BrowserSession:
         except Exception as exc:  # noqa: BLE001
             self.driver = None
             raise BrowserError(
-                "Chrome could not be started for searching.",
+                L("Chrome could not be started for searching.", "Το Chrome δεν ξεκίνησε για την αναζήτηση."),
                 details=f"chrome={self.chrome_path} version={self.chrome_version}\n{exc!r}",
             ) from exc
 
@@ -279,7 +286,8 @@ class BrowserSession:
     def restart(self) -> None:
         self.restarts += 1
         if self.restarts > 6:
-            raise BrowserError("Chrome kept closing unexpectedly.", hint="Restart the app and try again.")
+            raise BrowserError(L("Chrome kept closing unexpectedly.", "Το Chrome έκλεινε συνέχεια απροσδόκητα."),
+                               hint=L("Restart the app and try again.", "Επανεκκινήστε την εφαρμογή και δοκιμάστε ξανά."))
         log.warning("Restarting Chrome (restart #%s)", self.restarts)
         keep_display = self.display
         if self.driver is not None:
@@ -334,7 +342,8 @@ class BrowserSession:
                 last = exc
                 log.warning("Chrome connection lost: %s", str(exc).splitlines()[0])
                 self.restart()
-        raise BrowserError("Chrome kept closing unexpectedly.", details=repr(last))
+        raise BrowserError(L("Chrome kept closing unexpectedly.", "Το Chrome έκλεινε συνέχεια απροσδόκητα."),
+                           details=repr(last))
 
     # -- navigation / requests --
     def goto(self, url: str, ready: Optional[Callable[[], bool]] = None, timeout: float = 45) -> None:

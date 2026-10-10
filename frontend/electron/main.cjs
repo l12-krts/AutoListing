@@ -129,10 +129,13 @@ async function createWindow() {
   try {
     api = await startBackend();
   } catch (err) {
+    const greek = app.getLocale().toLowerCase().startsWith("el");
     dialog.showMessageBoxSync({
       type: "error",
-      title: "AutoListing could not start",
-      message: "AutoListing could not start its background service.",
+      title: greek ? "Το AutoListing δεν ξεκίνησε" : "AutoListing could not start",
+      message: greek
+        ? "Το AutoListing δεν μπόρεσε να ξεκινήσει την υπηρεσία παρασκηνίου."
+        : "AutoListing could not start its background service.",
       detail: `${err.message}\n\n${backendLog.slice(-3000)}`,
     });
     app.quit();

@@ -17,8 +17,10 @@ import re
 from typing import Optional
 from urllib.parse import urlencode
 
-from ..errors import SiteBlockedError
+from ..errors import AppError, ListingGoneError, SiteBlockedError, SiteError
+from ..i18n import L
 from ..models import Area, SearchCriteria
+from ..processing.filters import floor_matches, relative_age_days, too_old
 from ..processing.vocab import fold
 from .base import BaseScraper
 
@@ -60,8 +62,10 @@ def extract_ld_listing(page_html: str) -> Optional[dict]:
 class XeScraper(BaseScraper):
     name = "xe"
     label = "xe.gr"
-    # xe's firewall blocks clients that make more than ~100 requests in 5 minutes.
-    interval = 3.5
+    # xe's firewall blocks busy clients for 10+ minutes, sometimes after only ~100 requests,
+    # so xe is read slowly and waits longer before giving up.
+    interval = 4.0
+    block_waits = (60, 120, 240, 300)
 
     def open(self) -> None:
         self.browser.bootstrap = self._bootstrap
@@ -92,11 +96,19 @@ class XeScraper(BaseScraper):
                 return None
             self.browser.pause(2.0 * transient)
 
-    def _get_html(self, url: str) -> str:
+    def _get_html(self, url: str, ad: bool = False) -> str:
+        """A page with xe's embedded JSON. ``ad=True`` is one ad's page: a removed ad or one
+        page that will not load only skips that ad instead of stopping the whole site."""
         res = self._request(url, {"Accept": "text/html,application/xhtml+xml"},
-                            lambda r: r.ok and "data-json-data" in r.text)
+                            lambda r: (r.ok and "data-json-data" in r.text) or (ad and r.status in (404, 410)))
+        if ad and res is not None and res.status in (404, 410):
+            raise ListingGoneError("xe.gr", url)
+        if res is None and ad:
+            raise AppError("LISTING_UNREADABLE", L("An ad could not be read", "Μια αγγελία δεν διαβάστηκε"),
+                           L("One xe.gr ad did not load, so it was skipped.",
+                             "Μια αγγελία του xe.gr δεν φόρτωσε και παραλείφθηκε."), "", f"No usable page for {url}")
         if res is None:
-            raise SiteBlockedError("xe.gr", details=f"No usable page for {url}")
+            raise SiteError("xe.gr", details=f"No usable page for {url}")
         return res.text
 
     def _get_results(self, url: str) -> dict:
@@ -160,7 +172,8 @@ class XeScraper(BaseScraper):
         if criteria.category != "land":
             pairs.append(("minimum_construction_year", criteria.year_min))
         params += [(k, str(v)) for k, v in pairs if v not in (None, "", 0)]
-        params.append(("page", str(page)))
+        # Newest first: the most useful ads come first, and "ad posted" searches can stop early.
+        params += [("sorting", "create_desc"), ("page", str(page))]
         return f"{BASE}/property/results?{urlencode(params)}"
 
     @staticmethod
@@ -177,53 +190,73 @@ class XeScraper(BaseScraper):
         from ..processing.normalize import xe_property_type  # local import avoids a cycle
 
         found: dict[str, dict] = {}
-        for area in criteria.areas:
-            self.browser.check_cancel()
-            place_id = self.resolve_area(area)
-            if not place_id:
-                self.report(f"xe.gr does not know the area “{area.label}”, skipping it", None, None)
-                continue
-            total_pages = None
-            scanned = 0
-            page = 1
-            while page <= criteria.max_pages and (total_pages is None or page <= total_pages):
+        try:
+            for area in criteria.areas:
                 self.browser.check_cancel()
-                data = self._get_results(self.build_url(criteria, place_id, page))
-                pagination = data.get("paging") or (data.get("selected_values") or {}).get("pagination") or {}
-                total_pages = pagination.get("total_pages") or total_pages or 1
-                results = list(data.get("results") or [])
-                groups = data.get("unique_group_results")
-                if isinstance(groups, list):
-                    results += [g for g in groups if isinstance(g, dict) and "is_commercial" in g]
-                scanned += len(results)
-                for item in results:
-                    if item.get("is_commercial") is not False or not item.get("id"):
-                        continue
-                    if not self.in_area(item, area):
-                        continue
-                    if criteria.property_types:
-                        ptype = xe_property_type(item.get("type"), item.get("title"), criteria.category)
-                        if ptype not in criteria.property_types:
-                            continue
-                    item["_area"] = area.model_dump()
-                    found.setdefault(str(item["id"]), item)
-                self.report(
-                    f"xe.gr · {area.label}: page {page} of {total_pages}, {len(found)} private so far",
-                    page, total_pages,
-                )
-                if len(found) >= criteria.max_results or not results:
+                place_id = self.resolve_area(area)
+                if not place_id:
+                    self.report(L(f"xe.gr does not know the area “{area.label}”, skipping it",
+                                  f"Το xe.gr δεν γνωρίζει την περιοχή «{area.label}», παραλείπεται"), None, None)
+                    continue
+                self._search_area(criteria, area, place_id, found, xe_property_type)
+                if len(found) >= criteria.max_results:
                     break
-                page += 1
-            if len(found) >= criteria.max_results:
-                break
+        except SiteBlockedError as err:
+            if not found:
+                raise
+            # Keep what was found before xe.gr stopped answering.
+            self.stopped_early = err
         return list(found.values())[: criteria.max_results]
+
+    def _search_area(self, criteria: SearchCriteria, area: Area, place_id: str, found: dict, xe_property_type) -> None:
+        total_pages = None
+        page = 1
+        while page <= criteria.max_pages and (total_pages is None or page <= total_pages):
+            self.browser.check_cancel()
+            data = self._get_results(self.build_url(criteria, place_id, page))
+            pagination = data.get("paging") or (data.get("selected_values") or {}).get("pagination") or {}
+            total_pages = pagination.get("total_pages") or total_pages or 1
+            regular = list(data.get("results") or [])
+            results = list(regular)
+            groups = data.get("unique_group_results")
+            if isinstance(groups, list):
+                results += [g for g in groups if isinstance(g, dict) and "is_commercial" in g]
+            for item in results:
+                if item.get("is_commercial") is not False or not item.get("id"):
+                    continue
+                if not self.in_area(item, area):
+                    continue
+                if criteria.property_types:
+                    ptype = xe_property_type(item.get("type"), item.get("title"), criteria.category)
+                    if ptype not in criteria.property_types:
+                        continue
+                if not floor_matches(item.get("levels") or [], criteria):
+                    continue
+                if too_old(relative_age_days(item.get("date") or item.get("active_time_literal")), criteria):
+                    continue
+                item["_area"] = area.model_dump()
+                found.setdefault(str(item["id"]), item)
+            self.report(
+                L(f"xe.gr · {area.label}: page {page} of {total_pages}, {len(found)} private so far",
+                  f"xe.gr · {area.label}: σελίδα {page} από {total_pages}, {len(found)} ιδιωτικές μέχρι τώρα"),
+                page, total_pages,
+            )
+            if len(found) >= criteria.max_results or not results:
+                return
+            # Results are sorted newest first, so once the last ad on a page is older than the
+            # "ad posted" limit, every later page is too.
+            if regular and too_old(relative_age_days(regular[-1].get("date") or regular[-1].get("active_time_literal")), criteria):
+                return
+            page += 1
 
     # -- details ------------------------------------------------------------------------
     def details(self, summary: dict) -> dict:
         url = summary.get("url") or f"{BASE}/property/d/x/{summary['id']}"
-        page_html = self._get_html(url)
+        page_html = self._get_html(url, ad=True)
         data = extract_page_data(page_html) or {}
         detail = data.get("result") or {}
+        if not detail:  # removed ads redirect to a results page
+            raise ListingGoneError("xe.gr", url)
         ld = extract_ld_listing(page_html) or {}
         contact = self._contact(summary["id"], page_html) if not detail.get("is_phone_hidden") else {}
         return {"summary": summary, "detail": detail, "ld": ld, "contact": contact}

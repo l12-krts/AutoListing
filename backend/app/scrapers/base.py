@@ -9,13 +9,15 @@ import time
 from typing import Callable, Optional
 
 from ..browser import BrowserSession
+from ..errors import AppError
+from ..i18n import L, Text
 from ..models import Area, SearchCriteria
 
 # report(message, current, total)
-Reporter = Callable[[str, Optional[int], Optional[int]], None]
+Reporter = Callable[[Text, Optional[int], Optional[int]], None]
 
 
-def _noop(message: str, current: Optional[int] = None, total: Optional[int] = None) -> None:
+def _noop(message: Text, current: Optional[int] = None, total: Optional[int] = None) -> None:
     pass
 
 
@@ -33,6 +35,8 @@ class BaseScraper:
         self.log = logger or logging.getLogger(f"autolisting.{self.name}")
         self._last_request = 0.0
         self.blocked_waits_used = 0
+        # Set when the site stopped answering part-way: search() then returns what it found so far.
+        self.stopped_early: Optional[AppError] = None
 
     # -- pacing -------------------------------------------------------------------------
     def throttle(self) -> None:
@@ -56,7 +60,8 @@ class BaseScraper:
         while time.time() < end:
             self.browser.check_cancel()
             left = int(end - time.time())
-            self.report(f"{self.label} asked us to slow down, continuing in {left}s…", None, None)
+            self.report(L(f"{self.label} asked us to slow down, continuing in {left}s…",
+                          f"Το {self.label} ζήτησε πιο αργό ρυθμό, συνέχεια σε {left}s…"), None, None)
             time.sleep(min(5.0, max(0.1, end - time.time())))
         return True
 

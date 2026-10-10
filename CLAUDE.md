@@ -52,8 +52,10 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   has other listings.
 * Existing contacts found by phone are **linked, never modified**.
 * Never call any `SendTo*` / portal-sync method. Listings are created with no portal sync.
-* `ExternalUrl` stays empty (it is the public "presentation page" link). The source ad URL goes into the
-  internal note (`AddListingUserNoteToHistory`, `UserNoteID` 99).
+* `ExternalUrl` stays empty (it is the public "presentation page" link). The source ad goes into
+  `EntrustCust.Comments` (Στοιχεία Ανάθεσης → Παρατηρήσεις) as exactly two lines, the ad's creation date
+  (DD/MM/YYYY) and the bare URL, nothing else (`mapping.entrust_remarks`). The internal note
+  (`AddListingUserNoteToHistory`, `UserNoteID` 99) also carries the link plus the owner's details.
 * Every live creation consumes a listing code (`Globalcounter`). Don't run live tests casually.
 * Never commit credentials. They live in `~/.autolisting/settings.json`, env vars or `backend/.env`.
 * Fixtures must stay anonymised (fake names/phones/e-mails, no real street numbers).
@@ -66,7 +68,9 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   (mirrors the CRM form exactly). `ListingCode` = `Fetchautolistingcode.Globalcounter + 1`; the server
   increments the counter.
 * Read listing: `EstateSvc::ListingDetailsFull&id=<ListingCode>` (by **code**, not ID).
-* Owner link: `EntrustCust: {Entrusmentid: -1, Listingid: -1, Customerid, Availability: 0}`.
+* Owner link: `EntrustCust: {Entrusmentid: -1, Listingid: -1, Customerid, Availability: 0, Comments}`.
+  `Comments` is the "Παρατηρήσεις" box of the Στοιχεία Ανάθεσης tab (the CRM form itself only sends it when
+  an existing listing is saved).
 * Contacts: `SearchCustomerForListing` (by phone), `UpdateCustomer` (`Customerid: -1` creates,
   `Status: 3` deletes), `CustomerDetails&id=` for the full record.
 * Photos: multipart `POST /admin/upload?listingid=<ID>` field `file`. Notes: `FetchNotes&listingid=`.
@@ -83,15 +87,24 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
 * undetected-chromedriver pipes Chrome's stdout/stderr and never reads them; `browser.py` redirects
   them to `~/.autolisting/logs/chrome.log`. Don't inject document-start scripts on spitogatos (crashes).
 * Headless gets 403 on spitogatos, so the window is real but hidden (off-screen / Xvfb / minimised on mac).
-* **xe.gr**: CloudFront rate limit (~100 requests / 5 min) → `interval = 3.5`s plus 60/120/240 s
-  back-off. Results JSON comes from `/property/results/map_search?…`, private = `is_commercial == false`
-  (the site's own private filter is paywalled). xe returns neighbouring areas too, so `in_area` filters
-  them by address. Phone: `/services/property_contact_details/<id>`.
+* **xe.gr**: CloudFront blocks busy clients (403 on everything) for 10+ minutes, sometimes after only
+  ~100–150 requests in 10 minutes → `interval = 4`s and 60/120/240/300 s back-off; when it still refuses,
+  `search()` keeps what it found (`scraper.stopped_early`) and the run continues. Don't run live xe
+  searches back to back. Results JSON comes from `/property/results/map_search?…&sorting=create_desc`,
+  private = `is_commercial == false` (the site's own private filter is paywalled). xe returns
+  neighbouring areas too, so `in_area` filters them by address. Result rows have `levels` (floor) and a
+  relative `date` ("πριν από 3 ημέρες", never older than the creation), used to filter and to stop
+  early. Detail `creation_date` = "9 Οκτωβρίου 2026". `minimum_level` / `system_age` exist but are
+  unverified, so floor/date filters run client-side. Phone: `/services/property_contact_details/<id>`.
+  A removed ad gives 404 (or redirects to results): `ListingGoneError`, skipped quietly.
 * **spitogatos.gr**: Reese84 challenge on `/`, then work from `/robots.txt` with in-page `fetch` to
   `/n_api/v1/properties/search-results` (30/page) and `/n_api/v1/properties/<id>` (includes the
   `enquirer` = owner name/phone/e-mail). Private = no `agent_id` and an `enquirerId`. Send
   `Accept-Language: el` or texts come back machine-translated to English. `floorNumber`: 1–4 =
-  basement…mezzanine, n > 5 → (n − 5)ος. Ad URL = `/aggelia/11<id>`.
+  basement…mezzanine, n > 5 → (n − 5)ος. Ad URL = `/aggelia/11<id>`. Verified filters:
+  `dateUploadedAfter` = `24hours|3days|1week|1month|3months|6months|1year` (a date gives 422) and
+  `floorNumberLow/High` = `basement|ground_floor|1…10|15|20…`. Sorted by `datemodified` (≥ `uploaded`),
+  which lets date-limited searches stop early.
 * Private ads are 2–5% of all ads and sorted last, so searches scan every page. That is expected.
 
 ## Frontend conventions
@@ -101,4 +114,9 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   with Tailwind utility classes only. Animations with `motion/react`.
 * All API access goes through `src/lib/api.ts`. Live job state comes from SSE in `src/hooks/useJob.ts`.
 * Errors → `useApp().showError(err)` → `ErrorDialog` (with "Copy error"). Warnings → toasts.
+* **Two languages.** UI text is English in the code, wrapped in `t("…")` / `tn(n, one, many)` from
+  `useT()` (`src/lib/i18n.tsx`); the Greek is in `src/lib/el.ts` (same keys, keep `{placeholders}`).
+  Everything the backend shows the user (step labels/messages, warnings, errors, skip reasons) is
+  bilingual: write it as `L("English", "Ελληνικά")` (`app/i18n.py`) and show it with `tx(…)`. Logs stay
+  English. A key missing from `el.ts` falls back to English.
 * Developer-only UI (logs, raw data, ledger clean-up, advanced settings) is gated by `devMode`.

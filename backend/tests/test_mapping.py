@@ -1,4 +1,4 @@
-from app.processing.mapping import build_tags, customer_payload, listing_payload, note_text
+from app.processing.mapping import build_tags, customer_payload, entrust_remarks, listing_payload, note_text
 from app.processing.normalize import normalize
 from app.processing.vocab import CRM_OPTIONS
 
@@ -37,6 +37,8 @@ def test_listing_payload_matches_crm_form(spitogatos_raw):
     assert (payload["RegionID"], payload["CountyID"], payload["CityID"]) == (2, 11, 1107)
     assert payload["Zipcode"] == "15238"
     assert payload["EntrustCust"]["Customerid"] == 999
+    # Στοιχεία Ανάθεσης → Παρατηρήσεις: creation date, then the bare ad link
+    assert payload["EntrustCust"]["Comments"] == f"27/04/2026\n{listing.source_url}"
     assert payload["ExternalUrl"] is None  # never point the public site at the source ad
     assert payload["OwnerID"] == 115 and payload["ListingCode"] == "25600"
 
@@ -87,3 +89,11 @@ def test_note_mentions_source_and_test_flag(xe_raw):
     text = note_text(listing, test_run=True)
     assert text.startswith("[ΔΟΚΙΜΗ AutoListing]")
     assert listing.source_url in text and "6900000000" in text
+
+
+def test_entrust_remarks_are_date_then_link(xe_raw):
+    listing = normalize("xe", xe_raw[0])
+    assert listing.created_at == "2026-10-09"  # "9 Οκτωβρίου 2026"
+    assert entrust_remarks(listing) == f"09/10/2026\n{listing.source_url}"
+    listing.created_at = None
+    assert entrust_remarks(listing) == listing.source_url

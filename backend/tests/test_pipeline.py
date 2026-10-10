@@ -3,6 +3,7 @@ import pytest
 from app import pipeline
 from app.config import Settings
 from app.errors import AppError
+from app.i18n import en
 from app.ledger import Ledger
 from app.models import Area, SearchCriteria
 from app.processing.normalize import normalize
@@ -73,7 +74,7 @@ def test_delete_only_touches_ledger_records(tmp_path, ready, monkeypatch):
     row_id = ledger.list()[0]["id"]
 
     results = pipeline.delete_created([row_id, 9999], ledger=ledger)
-    assert results[0]["ok"] and "deleted" in results[0]["message"]
+    assert results[0]["ok"] and "deleted" in en(results[0]["message"])
     assert results[1]["ok"] is False  # unknown id: nothing is touched
     assert crm.listings["25589"]["Statusid"] == 3
     assert crm.deleted_customers == [5000]
@@ -96,5 +97,5 @@ def test_delete_keeps_contact_with_other_listings(tmp_path, ready, monkeypatch):
     crm._customer_listings[5000] = [{"ID": 777, "Statusid": 1}]  # the office added another listing to this contact
     monkeypatch.setattr(pipeline, "make_crm", lambda settings: crm)
     result = pipeline.delete_created([ledger.list()[0]["id"]], ledger=ledger)[0]
-    assert result["ok"] and "contact kept" in result["message"]
+    assert result["ok"] and "contact kept" in en(result["message"])
     assert crm.deleted_customers == []
