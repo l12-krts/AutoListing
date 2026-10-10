@@ -1,4 +1,4 @@
-import { Button, Collection, ComboBox, Description, EmptyState, Input, Label, ListBox, Spinner, Tag, TagGroup } from "@heroui/react";
+import { Button, Collection, ComboBox, EmptyState, Input, Label, ListBox, Spinner, Tag, TagGroup } from "@heroui/react";
 import { MapPin, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type Key } from "react";
 import { api } from "../lib/api";
