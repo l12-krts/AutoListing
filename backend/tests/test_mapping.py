@@ -3,9 +3,11 @@ from app.processing.mapping import (
     build_tags,
     contact_name,
     customer_payload,
+    distance_m,
     entrust_remarks,
     listing_payload,
     note_text,
+    public_circle_center,
 )
 from app.processing.normalize import normalize
 from app.processing.vocab import CRM_OPTIONS
@@ -117,3 +119,30 @@ def test_entrust_remarks_are_date_then_link(xe_raw):
     assert entrust_remarks(listing) == f"09/10/2026\n{listing.source_url}"
     listing.created_at = None
     assert entrust_remarks(listing) == listing.source_url
+
+
+def test_public_circle_contains_the_point_near_its_edge():
+    import random
+
+    rng = random.Random(7)
+    bearings = set()
+    for lat, lng in [(38.0262, 23.8208), (37.9838, 23.7275), (40.6401, 22.9444), (35.3387, 25.1442)]:
+        for _ in range(500):
+            c_lat, c_lng = public_circle_center(lat, lng, rng)
+            d = distance_m(lat, lng, float(f"{c_lat:.7f}"), float(f"{c_lng:.7f}"))
+            assert 180 <= d < 200  # inside the 200 m circle, at most 20 m from its edge
+            bearings.add(round((c_lat - lat) > 0) * 2 + round((c_lng - lng) > 0))
+    assert bearings == {0, 1, 2, 3}  # every direction occurs
+
+
+def test_payload_has_the_public_circle(spitogatos_raw):
+    listing = _ready_listing(spitogatos_raw[0], "spitogatos")
+    listing.location.lat, listing.location.lng, listing.location.exact = 38.0262, 23.8208, True
+    payload = listing_payload(listing, owner_user_id=115, listing_code="25600", customer_id=999)
+    assert payload["Distance"] == "0.2"  # km
+    assert (payload["Latitudereal"], payload["Longitudereal"]) == ("38.0262", "23.8208")  # exact point unchanged
+    d = distance_m(38.0262, 23.8208, float(payload["Latitude"]), float(payload["Longitude"]))
+    assert 180 <= d < 200
+    listing.location.lat = listing.location.lng = None
+    payload = listing_payload(listing, owner_user_id=115, listing_code="25600", customer_id=999)
+    assert payload["Latitude"] is None and payload["Distance"] is None  # no point, no circle

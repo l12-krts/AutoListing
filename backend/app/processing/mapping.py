@@ -7,6 +7,8 @@ listings look exactly as if they had been typed in by hand.
 
 from __future__ import annotations
 
+import math
+import random
 from datetime import datetime
 from typing import Optional
 
@@ -81,6 +83,38 @@ def build_tags(listing: Listing) -> list[dict]:
     return unique
 
 
+# Public "area" circle (Σημείο Δημόσιας Προβολής): 200 m radius, centred so that the exact point is
+# inside the circle and at most 20 m from its edge. The CRM keeps the radius in km ("Distance").
+PUBLIC_RADIUS_M = 200
+PUBLIC_EDGE_BAND_M = 20
+EARTH_RADIUS_M = 6_378_137  # the sphere Google Maps draws its circles on
+_random = random.SystemRandom()
+
+
+def destination(lat: float, lng: float, distance_m: float, bearing: float) -> tuple[float, float]:
+    """The point ``distance_m`` metres from (lat, lng) in direction ``bearing`` (radians from north)."""
+    phi, lam, delta = math.radians(lat), math.radians(lng), distance_m / EARTH_RADIUS_M
+    phi2 = math.asin(math.sin(phi) * math.cos(delta) + math.cos(phi) * math.sin(delta) * math.cos(bearing))
+    lam2 = lam + math.atan2(math.sin(bearing) * math.sin(delta) * math.cos(phi),
+                            math.cos(delta) - math.sin(phi) * math.sin(phi2))
+    return math.degrees(phi2), (math.degrees(lam2) + 540) % 360 - 180
+
+
+def distance_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    """Great-circle distance in metres."""
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    a = (math.sin((phi2 - phi1) / 2) ** 2
+         + math.cos(phi1) * math.cos(phi2) * math.sin(math.radians(lng2 - lng1) / 2) ** 2)
+    return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(a))
+
+
+def public_circle_center(lat: float, lng: float, rng: random.Random = _random) -> tuple[float, float]:
+    """Centre of the public circle: the exact point moved 181–199 m in a random direction (1 m of
+    margin on both sides of the 180–200 m band, for rounding)."""
+    offset = rng.uniform(PUBLIC_RADIUS_M - PUBLIC_EDGE_BAND_M + 1, PUBLIC_RADIUS_M - 1)
+    return destination(lat, lng, offset, rng.uniform(0, 2 * math.pi))
+
+
 def listing_payload(listing: Listing, *, owner_user_id: Optional[int], listing_code: Optional[str],
                     customer_id: Optional[int]) -> dict:
     """The full UpdateListing payload for a brand-new listing (ID = -1)."""
@@ -89,6 +123,11 @@ def listing_payload(listing: Listing, *, owner_user_id: Optional[int], listing_c
     loc = listing.location
     lat = f"{loc.lat}" if loc.lat is not None else None
     lng = f"{loc.lng}" if loc.lng is not None else None
+    public_lat = public_lng = radius_km = None
+    if loc.lat is not None and loc.lng is not None:
+        center = public_circle_center(loc.lat, loc.lng)
+        public_lat, public_lng = f"{center[0]:.7f}", f"{center[1]:.7f}"
+        radius_km = f"{PUBLIC_RADIUS_M / 1000:g}"
 
     payload: dict = {
         "ID": -1,
@@ -125,9 +164,10 @@ def listing_payload(listing: Listing, *, owner_user_id: Optional[int], listing_c
         "Street_EN": None,
         "Streetno": loc.street_no,
         "Zipcode": loc.zipcode,
-        "Longitude": lng,
-        "Latitude": lat,
-        "Distance": None,
+        # public circle; the exact point stays in Latitudereal/Longitudereal
+        "Longitude": public_lng,
+        "Latitude": public_lat,
+        "Distance": radius_km,
         "Longitudereal": lng if loc.exact else None,
         "Latitudereal": lat if loc.exact else None,
         "Latitudemeet": None,

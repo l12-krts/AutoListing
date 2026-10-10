@@ -16,6 +16,8 @@ You pick what you are looking for, press one button, and the app:
    * the owner saved as a contact (an existing contact is reused, never changed). New contacts are
      named the office's way, with "@" meaning "not contacted yet": **@ΕΠΩΝΥΜΟ ΟΝΟΜΑ** (surname, then first name),
      **@ΙΔΙΩΤΗΣ ΟΝΟΜΑ** when there is no surname, and just **@ΙΔΙΩΤΗΣ** when the ad has no name
+   * the public map shows a **200 m circle** around the property, placed at random so the exact spot
+     can't be read from it. The property is always inside the circle, close to its edge
    * up to 20 photos
    * in **Στοιχεία Ανάθεσης → Παρατηρήσεις**: the date the ad was created, then the link to the original ad
    * an internal note with the source and the owner's details
