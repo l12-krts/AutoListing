@@ -132,6 +132,8 @@ export const EL: Record<string, string> = {
   "Ad created": "Δημιουργία αγγελίας",
   Bathrooms: "Μπάνια",
   WC: "WC",
+  Kitchens: "Κουζίνες",
+  "Living rooms": "Σαλόνια",
   Levels: "Επίπεδα",
   Built: "Κατασκευή",
   "Under construction": "Υπό κατασκευή",

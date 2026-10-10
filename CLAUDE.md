@@ -15,7 +15,8 @@ backend/app/
   browser.py        undetected-chromedriver session (hidden window, in-page fetch, crash restart)
   scrapers/         xe.py, spitogatos.py — return PRIVATE listings only (raw dicts)
   processing/       vocab.py (CRM ids/values), normalize.py (raw → models.Listing),
-                    enrich.py (CRM location match + duplicate checks), mapping.py (Listing → CRM payloads)
+                    defaults.py (office defaults for homes), enrich.py (CRM location match + duplicate
+                    checks), mapping.py (Listing → CRM payloads)
   entry/crm.py      CRM JSON-RPC client (login, locations, customers, listings, photos, notes, delete)
   pipeline.py       Job model, events, run_search / run_submit / delete_created
   ledger.py         SQLite record of everything we created in the CRM (dedupe + safe clean-up)
@@ -85,7 +86,14 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
 * Delete listing: `DeleteListings {Listings: [{ID, ListingCode, Statusid: 3}]}`.
 * Status 10 = Ιδιωτικό-Εμπιστευτικό (Διαθέσιμο). Lead source 20 = Χρυσή Ευκαιρία (xe), 30 = Spitogatos.
 * Attribute tags `{ID, TypeID, TagValue}`: TypeID 1 int, 2 fixed-list text, 4 bool. Allowed values are in
-  `vocab.CRM_OPTIONS`. Note "Xωρίς θέρμανση" starts with a **Latin X** in the CRM.
+  `vocab.CRM_OPTIONS`. Note "Xωρίς θέρμανση" starts with a **Latin X** in the CRM. Each tag definition has
+  `HideForItemTypes` (e.g. Κουζίνα 113 is hidden for shops/warehouses, Σαλόνι 112 for complexes).
+  "Τύπος Parking" (151) is only for parking-space listings; homes use "Είδος/Θέσεις Parking" (7).
+* Office defaults (`processing/defaults.py`, from the office's old import extension `contentforte.js`) fill
+  what the ad leaves empty on homes: 1 kitchen / 1 living room; Φωτεινό, Ήσυχο, Διαμπερές, Νυχτερινό ρεύμα;
+  built after 1980 → Διπλά τζάμια, Θυροτηλεόραση, Πόρτα ασφαλείας, Ασανσέρ (not for detached houses /
+  villas); 1st floor or higher → Βεράντες; frames 1990–2015 → Αλουμινίου, after 2015 → Ενεργειακά
+  Θερμοδιακοπής. The ad's own values always win.
 
 ## Site gotchas
 

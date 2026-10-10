@@ -136,6 +136,8 @@ export function ListingDetails({ jobId, listing, onClose }: Props) {
                         <Row label={t("Bedrooms")} value={listing.bedrooms} />
                         <Row label={t("Bathrooms")} value={listing.bathrooms} />
                         <Row label={t("WC")} value={listing.wc} />
+                        <Row label={t("Kitchens")} value={listing.kitchens} />
+                        <Row label={t("Living rooms")} value={listing.living_rooms} />
                         <Row label={t("Floor")} value={listing.floor} />
                         <Row label={t("Levels")} value={listing.levels} />
                         <Row label={t("Built")} value={listing.under_construction ? t("Under construction") : listing.year_built} />

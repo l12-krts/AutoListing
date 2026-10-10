@@ -18,6 +18,10 @@ You pick what you are looking for, press one button, and the app:
      **@ΙΔΙΩΤΗΣ ΟΝΟΜΑ** when there is no surname, and just **@ΙΔΙΩΤΗΣ** when the ad has no name
    * the public map shows a **200 m circle** around the property, placed at random so the exact spot
      can't be read from it. The property is always inside the circle, close to its edge
+   * the office's usual defaults for homes, when the ad doesn't say otherwise: 1 kitchen and 1 living
+     room; Φωτεινό, Ήσυχο, Διαμπερές and Νυχτερινό ρεύμα; for buildings after 1980 double glazing,
+     video intercom, security door and (not for detached houses) elevator; Βεράντες from the 1st floor
+     up; aluminium frames for 1990–2015 and thermal-break frames after 2015
    * up to 20 photos
    * in **Στοιχεία Ανάθεσης → Παρατηρήσεις**: the date the ad was created, then the link to the original ad
    * an internal note with the source and the owner's details

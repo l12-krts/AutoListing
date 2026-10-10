@@ -75,6 +75,7 @@ import re as _re
 
 from ..i18n import L
 from ..models import Listing, Location, Owner
+from .defaults import apply_office_defaults
 from .vocab import (
     PROPERTY_TYPES as _PT,
     clean_phone,
@@ -230,11 +231,12 @@ def flooring_from(text: Optional[str]) -> Optional[str]:
 
 def parking_label(kind: Optional[str], spots: Optional[int]) -> Optional[str]:
     k = fold(kind)
-    if "ΠΙΛΟΤ" in k:
+    if "ΠΙΛΟΤ" in k or "PILOT" in k:
         base = "Πιλοτή"
-    elif any(w in k for w in ("ΚΛΕΙΣΤ", "ΥΠΟΓΕΙ", "ΓΚΑΡΑΖ", "GARAGE")):
+    elif any(w in k for w in ("ΚΛΕΙΣΤ", "ΥΠΟΓΕΙ", "ΓΚΑΡΑΖ", "GARAGE", "CLOSED", "INDOOR", "ENCLOSED",
+                                "UNDERGROUND", "BASEMENT")):
         base = "Κλειστό"
-    elif any(w in k for w in ("ΑΝΟΙΧΤ", "ΥΠΑΙΘΡ", "ΣΤΕΓΑΣΜ")):
+    elif any(w in k for w in ("ΑΝΟΙΧΤ", "ΥΠΑΙΘΡ", "ΣΤΕΓΑΣΜ", "OPEN", "OUTDOOR", "COVERED", "UNCOVERED")):
         base = "Ανοιχτό"
     else:
         base = None
@@ -365,7 +367,8 @@ def normalize_xe(raw: dict, transaction: str = "sale", category: str = "resident
         heating_type=by_synonym(chars.get("heating_autonomy"), HEATING_SYNONYMS),
         heating_medium=by_synonym(chars.get("main_heating_source"), MEDIUM_SYNONYMS),
         condition=by_synonym(chars.get("condition"), CONDITION_SYNONYMS),
-        furnished="Πλήρως" if chars.get("furnished") is True else None,
+        furnished=("Πλήρως" if chars.get("furnished") is True
+                   else "Χωρίς Επίπλωση" if chars.get("furnished") is False else None),
         parking=parking_label(chars.get("parking_type"), to_int(chars.get("parking_spots"))),
         view=by_synonym(chars.get("view"), VIEW_SYNONYMS),
         orientation=by_synonym(chars.get("property_orientation"), ORIENTATION_WORDS),
@@ -503,6 +506,8 @@ def normalize_spitogatos(raw: dict, transaction: str = "sale") -> Listing:
         furnished = "Πλήρως"
     elif truthy(d.get("equipped")):
         furnished = "Ηλεκτρικές Συσκευές"
+    elif str(d.get("furnished") or "").lower() == "no":
+        furnished = "Χωρίς Επίπλωση"
 
     listing = Listing(
         uid=f"spitogatos:{d.get('id')}",
@@ -518,6 +523,8 @@ def normalize_spitogatos(raw: dict, transaction: str = "sale") -> Listing:
         bedrooms=to_int(d.get("rooms")),
         bathrooms=to_int(d.get("no_of_bathrooms")),
         wc=to_int(d.get("no_of_WC")) or None,
+        kitchens=to_int(d.get("kitchens")) or None,
+        living_rooms=to_int(d.get("livingRooms")) or None,
         floor=spitogatos_floor(d.get("floorNumber")),
         levels=to_int(d.get("levels")) if (to_int(d.get("levels")) or 0) > 1 else None,
         year_built=None if under_construction else year,
@@ -560,7 +567,10 @@ def normalize_spitogatos(raw: dict, transaction: str = "sale") -> Listing:
 
 def normalize(source: str, raw: dict, transaction: str = "sale", category: str = "residential") -> Listing:
     if source == "xe":
-        return normalize_xe(raw, transaction, category)
-    if source == "spitogatos":
-        return normalize_spitogatos(raw, transaction)
-    raise ValueError(f"Unknown source {source}")
+        listing = normalize_xe(raw, transaction, category)
+    elif source == "spitogatos":
+        listing = normalize_spitogatos(raw, transaction)
+    else:
+        raise ValueError(f"Unknown source {source}")
+    apply_office_defaults(listing)
+    return listing
