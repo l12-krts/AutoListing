@@ -26,10 +26,15 @@ function freePort() {
 }
 
 function backendDir() {
-  // Packaged: resources/backend. Development: ../backend next to the frontend folder.
-  const packaged = path.join(process.resourcesPath || "", "backend");
-  if (app.isPackaged && fs.existsSync(path.join(packaged, "run.py"))) return packaged;
+  // Development: ../backend next to the frontend folder.
   return path.resolve(__dirname, "..", "..", "backend");
+}
+
+// The installed app ships the backend frozen by PyInstaller (resources/backend-bin), so it needs no Python.
+function bundledBackend() {
+  if (!app.isPackaged) return null;
+  const exe = path.join(process.resourcesPath, "backend-bin", isWin ? "autolisting-backend.exe" : "autolisting-backend");
+  return fs.existsSync(exe) ? exe : null;
 }
 
 function findPython(dir) {
@@ -47,7 +52,7 @@ function findPython(dir) {
   return null;
 }
 
-function waitForHealth(base, timeoutMs = 45000) {
+function waitForHealth(base, timeoutMs = 90000) {
   const deadline = Date.now() + timeoutMs;
   return new Promise((resolve, reject) => {
     const attempt = () => {
@@ -69,19 +74,23 @@ function waitForHealth(base, timeoutMs = 45000) {
 }
 
 async function startBackend() {
-  const dir = backendDir();
-  const python = findPython(dir);
-  if (!python) {
-    throw new Error(
-      `Python with the AutoListing requirements was not found.\n\nRun the setup script once:\n  ${isWin ? "scripts\\setup.ps1" : "scripts/setup.sh"}\n\nBackend folder: ${dir}`,
-    );
-  }
   const port = await freePort();
-  backend = spawn(python, ["run.py", "--port", String(port)], {
-    cwd: dir,
-    env: { ...process.env, PYTHONUNBUFFERED: "1" },
-    windowsHide: true,
-  });
+  const options = { env: { ...process.env, PYTHONUNBUFFERED: "1" }, windowsHide: true };
+  const exe = bundledBackend();
+  if (exe) {
+    backend = spawn(exe, ["--port", String(port)], { ...options, cwd: path.dirname(exe) });
+  } else {
+    const dir = backendDir();
+    const python = app.isPackaged ? null : findPython(dir);
+    if (!python) {
+      throw new Error(
+        app.isPackaged
+          ? "The app's background service is missing from this installation. Reinstall AutoListing."
+          : `Python with the AutoListing requirements was not found.\n\nRun the setup script once:\n  ${isWin ? "scripts\\setup.ps1" : "scripts/setup.sh"}\n\nBackend folder: ${dir}`,
+      );
+    }
+    backend = spawn(python, ["run.py", "--port", String(port)], { ...options, cwd: dir });
+  }
   const keep = (chunk) => {
     backendLog = (backendLog + chunk.toString()).slice(-20000);
   };

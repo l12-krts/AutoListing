@@ -111,6 +111,33 @@ Press **Ctrl + Shift + D** (or turn it on in **Settings**) to reveal what happen
 
 ---
 
+## Sharing the app (Windows installer)
+
+To give AutoListing to someone, send them the installer, e.g. **AutoListing-Setup-1.0.0.exe** (the number is the version).
+It contains everything, so they don't need Python, Node.js or the project folder. They only need
+**Google Chrome**, which the app uses in the background to read the websites.
+
+**Getting the installer.** Pick one of these:
+
+* **On GitHub (no Windows PC needed).** Every change merged into `main` is tested and built by the
+  **CI** workflow.
+  1. Open the repository's **Actions** tab, choose **CI**, and open the latest run on `main`.
+  2. Under **Artifacts**, download **AutoListing-Windows-installer**, a zip with the `.exe` inside.
+     **AutoListing-Linux-AppImage** is there too, for Linux.
+
+  To build without a change, use **Run workflow** on the CI page. Pushing a tag such as `v1.1.0` also
+  builds it.
+* **On a Windows PC.** Run `scripts\build-windows.ps1`. The installer appears in `frontend\release\`.
+
+**Installing.** Double-click the `.exe`. It installs for the current user, with no administrator rights
+needed, and adds a Start-menu and desktop shortcut. The installer isn't code-signed, so Windows may show
+"Windows protected your PC". Click **More info → Run anyway**. Each person then connects the CRM once,
+on the first launch.
+
+To release a new version, raise `"version"` in `frontend/package.json` before building.
+
+---
+
 ## Project layout
 
 ```

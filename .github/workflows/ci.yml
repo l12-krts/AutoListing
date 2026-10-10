@@ -1,0 +1,122 @@
+# CI for AutoListing: tests and checks on every push / pull request, then the installers for
+# Windows (AutoListing-Setup-<version>.exe) and Linux (AppImage), attached to the run as artifacts.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same branch / PR cancels the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash  # stops at the first failing command, also on Windows
+
+jobs:
+  checks:
+    name: Tests and checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Backend tests
+        working-directory: backend
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pytest -q
+
+      - name: Frontend typecheck and build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Greek translations complete
+        working-directory: frontend
+        run: npm run check:i18n
+
+  package:
+    name: Installer (${{ matrix.name }})
+    needs: checks
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            target: --win nsis
+            python: .venv/Scripts/python
+            artifact: AutoListing-Windows-installer
+            files: frontend/release/AutoListing-Setup-*.exe
+          - name: Linux
+            os: ubuntu-22.04  # older glibc, so the AppImage runs on more distributions
+            target: --linux AppImage
+            python: .venv/bin/python
+            artifact: AutoListing-Linux-AppImage
+            files: frontend/release/*.AppImage
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Backend environment
+        working-directory: backend
+        run: |
+          python -m venv .venv
+          ${{ matrix.python }} -m pip install --upgrade pip
+          ${{ matrix.python }} -m pip install -r requirements.txt "pyinstaller>=6.10"
+
+      - name: Backend tests on ${{ matrix.name }}
+        working-directory: backend
+        run: ${{ matrix.python }} -m pytest -q
+
+      - name: Build the installer
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run dist -- ${{ matrix.target }} --publish never
+
+      - name: Bundled backend starts
+        working-directory: frontend
+        run: npm run check:package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 30

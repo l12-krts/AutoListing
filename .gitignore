@@ -17,6 +17,7 @@ venv/
 .ruff_cache/
 *.egg-info/
 build/
+backend/dist/
 
 # Node / frontend
 node_modules/
