@@ -41,7 +41,17 @@ cd frontend && npm install
 npx tsc && npx vite build       # typecheck + build to dist/
 npm run dev                     # browser UI on :5173 (talks to backend on :8765)
 npx electron .                  # desktop app (spawns its own backend)
+npm run dist                    # installer in release/: freezes the backend first (PyInstaller)
 ```
+
+Packaging: `npm run dist` runs `scripts/freeze-backend.cjs`, which builds `backend/autolisting-backend.spec`
+with PyInstaller into `backend/dist/autolisting-backend/`. electron-builder ships it as
+`resources/backend-bin/`, and `electron/main.cjs` starts that executable in the installed app (Python
+`run.py` is only used when running from the repo). `node_modules` is left out of the package because Vite
+already bundles the UI. The Windows installer (NSIS, per-user) is built by `scripts/build-windows.ps1` or
+the **Windows installer** GitHub Actions workflow (`workflow_dispatch`, `v*` tags), and the result is the
+`AutoListing-Windows-installer` artifact. Windows binaries must be built on Windows (PyInstaller does not
+cross-compile). The app icon is `frontend/electron/icon.png`, rendered from `public/icon.svg`.
 
 Use `AUTOLISTING_DATA_DIR=<tmp>` when experimenting so the real `~/.autolisting` (settings, ledger,
 Chrome profile, logs) is untouched. Tests set this automatically in `tests/conftest.py`.
