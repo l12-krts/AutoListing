@@ -97,6 +97,8 @@ export interface Listing {
   bedrooms?: number | null;
   bathrooms?: number | null;
   wc?: number | null;
+  kitchens?: number | null;
+  living_rooms?: number | null;
   floor?: string | null;
   levels?: number | null;
   year_built?: number | null;

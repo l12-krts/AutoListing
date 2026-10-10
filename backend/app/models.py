@@ -121,6 +121,8 @@ class Listing(BaseModel):
     bedrooms: Optional[int] = None
     bathrooms: Optional[int] = None
     wc: Optional[int] = None
+    kitchens: Optional[int] = None
+    living_rooms: Optional[int] = None
     floor: Optional[str] = None  # CRM floor label, e.g. "1ος", "Ισόγειο"
     levels: Optional[int] = None
     year_built: Optional[int] = None

@@ -64,6 +64,8 @@ TAG = {
     "bedrooms": 6,
     "bathrooms": 50,
     "wc": 51,
+    "kitchens": 113,  # Κουζίνα
+    "living_rooms": 112,  # Σαλόνι
     "year_built": 10,
     "renovation_year": 100,
     "levels": 47,
@@ -88,7 +90,7 @@ TAG = {
 }
 
 # Integer-valued tags (TypeID 1).
-INT_TAGS = {"bedrooms", "bathrooms", "wc", "year_built", "renovation_year", "levels",
+INT_TAGS = {"bedrooms", "bathrooms", "wc", "kitchens", "living_rooms", "year_built", "renovation_year", "levels",
             "balcony_area", "garden_area", "plot_area", "storage_area", "monthly_fees"}
 # Text tags chosen from a fixed list (TypeID 2).
 TEXT_TAGS = {"energy_class", "heating_type", "heating_medium", "condition", "furnished", "parking", "view",
