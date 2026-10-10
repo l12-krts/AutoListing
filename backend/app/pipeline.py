@@ -30,7 +30,7 @@ from .ledger import Ledger, ledger as default_ledger
 from .models import SOURCE_LABELS, Listing, SearchCriteria
 from .processing.enrich import DuplicateChecker, LocationResolver, mark_cross_site_duplicates
 from .processing.filters import floor_matches, posted_matches
-from .processing.mapping import customer_payload, listing_payload, note_text
+from .processing.mapping import contact_name, customer_payload, listing_payload, note_text
 from .processing.normalize import MISSING_SIZE, normalize
 from .scrapers import SCRAPERS
 
@@ -324,6 +324,8 @@ def run_search(job: Job, ledger: Ledger) -> None:
                 listing.status_reason = MISSING_SIZE
             else:
                 dupes.check(listing)
+        if not listing.crm.existing_customer_id:
+            listing.crm.new_contact_name = " ".join(x for x in contact_name(listing.owner) if x)
         job.listing_event(listing)
         job.step("match", "running", L(f"Checked {i} of {total}", f"Ελέγχθηκαν {i} από {total}"), i, total)
     mark_cross_site_duplicates(listings)

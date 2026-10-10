@@ -8,7 +8,7 @@ Opt-in only, because it creates (and then deletes) one real listing in the live 
 What it checks:
 1. a real spitogatos.gr search returns only private listings, normalised and matched to CRM locations;
 2. one listing whose owner is not yet in the CRM is created as Ιδιωτικό-Εμπιστευτικό with its
-   contact, remarks (ad date + link), internal note and photos;
+   contact, remarks (ad date + link), public 200 m circle, internal note and photos;
 3. the CRM shows exactly what was sent;
 4. the clean-up deletes that listing and contact and nothing else.
 """
@@ -31,7 +31,7 @@ def test_live_pipeline_create_verify_delete():
     from app.config import settings_store
     from app.ledger import ledger
     from app.models import SearchCriteria
-    from app.processing.mapping import entrust_remarks
+    from app.processing.mapping import distance_m, entrust_remarks
 
     settings_store.update({
         "crm_username": os.environ["AUTOLISTING_LIVE_CRM_USERNAME"],
@@ -65,7 +65,8 @@ def test_live_pipeline_create_verify_delete():
     for listing in listings:
         assert listing.raw["detail"].get("agent_id") in (None, 0), "a realtor listing slipped through"
         assert listing.status in ("found", "duplicate", "invalid")
-    candidates = [l for l in listings if l.status == "found" and not l.crm.existing_customer_id and l.owner.phone]
+    candidates = [l for l in listings if l.status == "found" and not l.crm.existing_customer_id and l.owner.phone
+                  and l.location.lat is not None]
     assert candidates, "every listing found is already in the CRM; pick other live test criteria"
     target = candidates[0]
 
@@ -87,6 +88,10 @@ def test_live_pipeline_create_verify_delete():
         assert detail["EntrustCust"][0]["Customerid"] == target.crm.customer_id
         # Στοιχεία Ανάθεσης → Παρατηρήσεις: the ad's creation date, then the ad link
         assert detail["EntrustCust"][0]["Comments"] == entrust_remarks(target)
+        # public circle: 200 m, the ad's point inside it and within 20 m of its edge
+        assert float(detail["Distance"]) == 0.2
+        d = distance_m(target.location.lat, target.location.lng, float(detail["Latitude"]), float(detail["Longitude"]))
+        assert 180 <= d < 200, d
         assert len(crm.listing_photos(listing_id)) == target.crm.photos_uploaded > 0
         notes = crm.listing_notes(listing_id)
         assert any("[ΔΟΚΙΜΗ AutoListing]" in n.get("Comment", "") for n in notes)

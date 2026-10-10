@@ -154,6 +154,7 @@ export const EL: Record<string, string> = {
   "(existing)": "(υπάρχουσα)",
   "Already in CRM: {name} #{id}": "Υπάρχει ήδη στο CRM: {name} #{id}",
   "Will be created": "Θα δημιουργηθεί",
+  "Will be created as {name}": "Θα δημιουργηθεί ως {name}",
   "CRM listing": "Ακίνητο στο CRM",
   "Code {code}": "Κωδικός {code}",
   "Photos uploaded": "Φωτογραφίες που ανέβηκαν",

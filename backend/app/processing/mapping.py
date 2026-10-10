@@ -7,10 +7,12 @@ listings look exactly as if they had been typed in by hand.
 
 from __future__ import annotations
 
+import math
+import random
 from datetime import datetime
 from typing import Optional
 
-from ..models import SOURCE_LABELS, Listing
+from ..models import SOURCE_LABELS, Listing, Owner
 from .vocab import (
     CRM_LEAD_SOURCE,
     CRM_LISTING_TYPE,
@@ -21,6 +23,7 @@ from .vocab import (
     TAG,
     TEXT_TAGS,
     match_option,
+    strip_accents,
 )
 
 _LANGS = ["ru", "cn", "fr", "it", "il", "de", "tr", "es", "ar", "ro", "bg", "rs", "nl"]
@@ -80,6 +83,38 @@ def build_tags(listing: Listing) -> list[dict]:
     return unique
 
 
+# Public "area" circle (Σημείο Δημόσιας Προβολής): 200 m radius, centred so that the exact point is
+# inside the circle and at most 20 m from its edge. The CRM keeps the radius in km ("Distance").
+PUBLIC_RADIUS_M = 200
+PUBLIC_EDGE_BAND_M = 20
+EARTH_RADIUS_M = 6_378_137  # the sphere Google Maps draws its circles on
+_random = random.SystemRandom()
+
+
+def destination(lat: float, lng: float, distance_m: float, bearing: float) -> tuple[float, float]:
+    """The point ``distance_m`` metres from (lat, lng) in direction ``bearing`` (radians from north)."""
+    phi, lam, delta = math.radians(lat), math.radians(lng), distance_m / EARTH_RADIUS_M
+    phi2 = math.asin(math.sin(phi) * math.cos(delta) + math.cos(phi) * math.sin(delta) * math.cos(bearing))
+    lam2 = lam + math.atan2(math.sin(bearing) * math.sin(delta) * math.cos(phi),
+                            math.cos(delta) - math.sin(phi) * math.sin(phi2))
+    return math.degrees(phi2), (math.degrees(lam2) + 540) % 360 - 180
+
+
+def distance_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    """Great-circle distance in metres."""
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    a = (math.sin((phi2 - phi1) / 2) ** 2
+         + math.cos(phi1) * math.cos(phi2) * math.sin(math.radians(lng2 - lng1) / 2) ** 2)
+    return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(a))
+
+
+def public_circle_center(lat: float, lng: float, rng: random.Random = _random) -> tuple[float, float]:
+    """Centre of the public circle: the exact point moved 181–199 m in a random direction (1 m of
+    margin on both sides of the 180–200 m band, for rounding)."""
+    offset = rng.uniform(PUBLIC_RADIUS_M - PUBLIC_EDGE_BAND_M + 1, PUBLIC_RADIUS_M - 1)
+    return destination(lat, lng, offset, rng.uniform(0, 2 * math.pi))
+
+
 def listing_payload(listing: Listing, *, owner_user_id: Optional[int], listing_code: Optional[str],
                     customer_id: Optional[int]) -> dict:
     """The full UpdateListing payload for a brand-new listing (ID = -1)."""
@@ -88,6 +123,11 @@ def listing_payload(listing: Listing, *, owner_user_id: Optional[int], listing_c
     loc = listing.location
     lat = f"{loc.lat}" if loc.lat is not None else None
     lng = f"{loc.lng}" if loc.lng is not None else None
+    public_lat = public_lng = radius_km = None
+    if loc.lat is not None and loc.lng is not None:
+        center = public_circle_center(loc.lat, loc.lng)
+        public_lat, public_lng = f"{center[0]:.7f}", f"{center[1]:.7f}"
+        radius_km = f"{PUBLIC_RADIUS_M / 1000:g}"
 
     payload: dict = {
         "ID": -1,
@@ -124,9 +164,10 @@ def listing_payload(listing: Listing, *, owner_user_id: Optional[int], listing_c
         "Street_EN": None,
         "Streetno": loc.street_no,
         "Zipcode": loc.zipcode,
-        "Longitude": lng,
-        "Latitude": lat,
-        "Distance": None,
+        # public circle; the exact point stays in Latitudereal/Longitudereal
+        "Longitude": public_lng,
+        "Latitude": public_lat,
+        "Distance": radius_km,
         "Longitudereal": lng if loc.exact else None,
         "Latitudereal": lat if loc.exact else None,
         "Latitudemeet": None,
@@ -189,12 +230,30 @@ def listing_payload(listing: Listing, *, owner_user_id: Optional[int], listing_c
     return payload
 
 
+PRIVATE_OWNER = "ΙΔΙΩΤΗΣ"
+
+
+def _caps(text: Optional[str]) -> str:
+    """Capitals without accents, as the office writes names: "Χρήστος" → "ΧΡΗΣΤΟΣ"."""
+    return " ".join(strip_accents(text or "").upper().split())
+
+
+def contact_name(owner: Owner) -> tuple[str, Optional[str]]:
+    """(Lastname, Firstname) of a NEW contact. The office marks owners it has not contacted yet
+    with "@" before the surname (the CRM shows "Lastname Firstname"):
+    "@ΠΑΠΑΔΟΠΟΥΛΟΣ ΓΙΑΝΝΗΣ", "@ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ" without a surname, "@ΙΔΙΩΤΗΣ" without a name."""
+    first, last = _caps(owner.first_name), _caps(owner.last_name)
+    if not first and not last and owner.name:
+        first, _, last = _caps(owner.name).partition(" ")
+    first, last = (x if x != PRIVATE_OWNER else "" for x in (first, last))  # "Ιδιώτης" is not a name
+    return f"@{last or PRIVATE_OWNER}", first or None
+
+
 def customer_payload(listing: Listing) -> dict:
     """New CRM contact (Ιδιοκτήτης) for the private seller."""
     owner = listing.owner
     source_label = SOURCE_LABELS[listing.source]
-    last = owner.last_name or owner.name or f"Ιδιώτης ({source_label})"
-    first = owner.first_name if owner.last_name else None
+    last, first = contact_name(owner)
     phone = owner.phone or None
     mobile = phone if phone and phone.startswith("69") else None
     landline = phone if phone and not mobile else None

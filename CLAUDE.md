@@ -51,6 +51,9 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   `delete_created` re-reads the listing by code and refuses if the ID differs, and keeps a contact that
   has other listings.
 * Existing contacts found by phone are **linked, never modified**.
+* New contacts follow the office's naming (`mapping.contact_name`), "@" = not contacted yet, capitals
+  without accents, the CRM shows "Lastname Firstname": `Lastname="@ΠΑΠΑΔΟΠΟΥΛΟΣ", Firstname="ΓΙΑΝΝΗΣ"`;
+  no surname → `"@ΙΔΙΩΤΗΣ"` + first name; no name at all (all xe.gr owners) → `"@ΙΔΙΩΤΗΣ"`.
 * Never call any `SendTo*` / portal-sync method. Listings are created with no portal sync.
 * `ExternalUrl` stays empty (it is the public "presentation page" link). The source ad goes into
   `EntrustCust.Comments` (Στοιχεία Ανάθεσης → Παρατηρήσεις) as exactly two lines, the ad's creation date
@@ -68,6 +71,11 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   (mirrors the CRM form exactly). `ListingCode` = `Fetchautolistingcode.Globalcounter + 1`; the server
   increments the counter.
 * Read listing: `EstateSvc::ListingDetailsFull&id=<ListingCode>` (by **code**, not ID).
+* Map: `Latitudereal/Longitudereal` = exact point (set only when the site gives an exact address);
+  `Latitude/Longitude` = public point (Σημείο Δημόσιας Προβολής) and `Distance` = its circle radius in
+  **km** (the form does `radius = 1000 * Distance`). We send a 200 m circle (`"0.2"`) whose centre is the
+  ad's point moved 181–199 m in a random direction, so the point is inside the circle and ≤ 20 m from
+  its edge (`mapping.public_circle_center`).
 * Owner link: `EntrustCust: {Entrusmentid: -1, Listingid: -1, Customerid, Availability: 0, Comments}`.
   `Comments` is the "Παρατηρήσεις" box of the Στοιχεία Ανάθεσης tab (the CRM form itself only sends it when
   an existing listing is saved).
