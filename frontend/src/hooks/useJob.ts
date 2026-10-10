@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, subscribeJob } from "../lib/api";
+import { ApiError, api, subscribeJob } from "../lib/api";
 import type { AppErrorInfo, JobEvent, JobSnapshot, Listing, LogEntry, Step } from "../lib/types";
 
 export interface LiveJob {
@@ -15,7 +15,12 @@ const MAX_LOGS = 1500;
 /** Keeps a job in sync with the backend through its event stream. */
 export function useJob(
   jobId: string | null,
-  handlers?: { onWarning?: (w: AppErrorInfo) => void; onError?: (e: AppErrorInfo) => void },
+  handlers?: {
+    onWarning?: (w: AppErrorInfo) => void;
+    onError?: (e: AppErrorInfo) => void;
+    /** The backend no longer has this job (jobs live in memory, so an app restart forgets them). */
+    onMissing?: () => void;
+  },
 ) {
   const [snapshot, setSnapshot] = useState<JobSnapshot | null>(null);
   const [steps, setSteps] = useState<Step[]>([]);
@@ -88,7 +93,11 @@ export function useJob(
         setSnapshot(snap);
         unsubscribe = subscribeJob(jobId, apply);
       })
-      .catch((err) => handlersRef.current?.onError?.(err?.info || err));
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 404) handlersRef.current?.onMissing?.();
+        else handlersRef.current?.onError?.(err?.info || err);
+      });
     return () => {
       cancelled = true;
       unsubscribe?.();

@@ -66,7 +66,8 @@ export default function App() {
     },
     [showError],
   );
-  const job = useJob(jobId, { onWarning, onError: showError });
+  const forgetJob = useCallback(() => setJobId(null), []);
+  const job = useJob(jobId, { onWarning, onError: showError, onMissing: forgetJob });
 
   useEffect(() => {
     try {
