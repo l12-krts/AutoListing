@@ -1,0 +1,37 @@
+# Build notes (kept local on purpose)
+METHOD.md
+
+# Secrets / local settings
+.env
+.env.*
+!.env.example
+*.local
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/release/
+*.tsbuildinfo
+npm-debug.log*
+
+# App data and logs (normally in ~/.autolisting)
+*.db
+*.log
+chrome-profile/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

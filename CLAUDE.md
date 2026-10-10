@@ -1,0 +1,104 @@
+# CLAUDE.md
+
+Guidance for Claude (and other AI assistants) working in this repository.
+
+## What this is
+
+AutoListing is a desktop app for a Greek real estate office (React Real Estate, Χαλάνδρι). It finds
+**private-owner** property ads on xe.gr and spitogatos.gr and creates them in the office's CRM
+(reactestate.gr, a FORTE Systems "estatesrv" admin panel) as **Ιδιωτικό-Εμπιστευτικό** listings.
+
+Pipeline: **Scraping → Processing → Entry**, orchestrated by `backend/app/pipeline.py`.
+
+```
+backend/app/
+  browser.py        undetected-chromedriver session (hidden window, in-page fetch, crash restart)
+  scrapers/         xe.py, spitogatos.py — return PRIVATE listings only (raw dicts)
+  processing/       vocab.py (CRM ids/values), normalize.py (raw → models.Listing),
+                    enrich.py (CRM location match + duplicate checks), mapping.py (Listing → CRM payloads)
+  entry/crm.py      CRM JSON-RPC client (login, locations, customers, listings, photos, notes, delete)
+  pipeline.py       Job model, events, run_search / run_submit / delete_created
+  ledger.py         SQLite record of everything we created in the CRM (dedupe + safe clean-up)
+  main.py           FastAPI routes + SSE event stream; run.py starts uvicorn on 127.0.0.1
+frontend/
+  electron/main.cjs spawns the backend on a free port, loads dist/index.html?api=<url>
+  src/              React 19 + HeroUI v3 + Tailwind v4 + motion
+```
+
+## Commands
+
+```bash
+# backend
+cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python -m pytest                          # unit tests (no network)
+.venv/bin/python run.py --port 8765                 # API at http://127.0.0.1:8765
+AUTOLISTING_LIVE=1 AUTOLISTING_LIVE_CRM_USERNAME=… AUTOLISTING_LIVE_CRM_PASSWORD=… \
+  .venv/bin/python -m pytest tests/test_live_e2e.py -s   # creates + verifies + deletes 1 real listing
+
+# frontend
+cd frontend && npm install
+npx tsc && npx vite build       # typecheck + build to dist/
+npm run dev                     # browser UI on :5173 (talks to backend on :8765)
+npx electron .                  # desktop app (spawns its own backend)
+```
+
+Use `AUTOLISTING_DATA_DIR=<tmp>` when experimenting so the real `~/.autolisting` (settings, ledger,
+Chrome profile, logs) is untouched. Tests set this automatically in `tests/conftest.py`.
+
+## Hard rules: the CRM is used live by the office
+
+* Only **create** records. Never update or delete a CRM record that is not in the ledger.
+  `delete_created` re-reads the listing by code and refuses if the ID differs, and keeps a contact that
+  has other listings.
+* Existing contacts found by phone are **linked, never modified**.
+* Never call any `SendTo*` / portal-sync method. Listings are created with no portal sync.
+* `ExternalUrl` stays empty (it is the public "presentation page" link). The source ad URL goes into the
+  internal note (`AddListingUserNoteToHistory`, `UserNoteID` 99).
+* Every live creation consumes a listing code (`Globalcounter`). Don't run live tests casually.
+* Never commit credentials. They live in `~/.autolisting/settings.json`, env vars or `backend/.env`.
+* Fixtures must stay anonymised (fake names/phones/e-mails, no real street numbers).
+
+## CRM API cheat-sheet (see METHOD.md for how it was found)
+
+* `POST /login` with HTTP Basic → cookie `estatesrv-sid`. `GET /admin?_mthd=AdminSvc::Ping` → `UserID`.
+* RPC: `GET|POST /admin?_mthd=<Svc>::<Method>` body `{"data": …}` → `{"success": bool, "data"|"error"}`.
+* Create listing: `AdminSvc::UpdateListing` with `ID: -1`; payload shape in `processing/mapping.py`
+  (mirrors the CRM form exactly). `ListingCode` = `Fetchautolistingcode.Globalcounter + 1`; the server
+  increments the counter.
+* Read listing: `EstateSvc::ListingDetailsFull&id=<ListingCode>` (by **code**, not ID).
+* Owner link: `EntrustCust: {Entrusmentid: -1, Listingid: -1, Customerid, Availability: 0}`.
+* Contacts: `SearchCustomerForListing` (by phone), `UpdateCustomer` (`Customerid: -1` creates,
+  `Status: 3` deletes), `CustomerDetails&id=` for the full record.
+* Photos: multipart `POST /admin/upload?listingid=<ID>` field `file`. Notes: `FetchNotes&listingid=`.
+* Delete listing: `DeleteListings {Listings: [{ID, ListingCode, Statusid: 3}]}`.
+* Status 10 = Ιδιωτικό-Εμπιστευτικό (Διαθέσιμο). Lead source 20 = Χρυσή Ευκαιρία (xe), 30 = Spitogatos.
+* Attribute tags `{ID, TypeID, TagValue}`: TypeID 1 int, 2 fixed-list text, 4 bool. Allowed values are in
+  `vocab.CRM_OPTIONS`. Note "Xωρίς θέρμανση" starts with a **Latin X** in the CRM.
+
+## Site gotchas
+
+* **Chrome build**: the Playwright Chromium 141 in some containers crashes ~30% of the time under Xvfb
+  on these sites. Chrome / Chrome for Testing 147 is stable. Point `AUTOLISTING_CHROME_PATH` at a real
+  Chrome. The app passes `version_main` from the detected Chrome version.
+* undetected-chromedriver pipes Chrome's stdout/stderr and never reads them; `browser.py` redirects
+  them to `~/.autolisting/logs/chrome.log`. Don't inject document-start scripts on spitogatos (crashes).
+* Headless gets 403 on spitogatos, so the window is real but hidden (off-screen / Xvfb / minimised on mac).
+* **xe.gr**: CloudFront rate limit (~100 requests / 5 min) → `interval = 3.5`s plus 60/120/240 s
+  back-off. Results JSON comes from `/property/results/map_search?…`, private = `is_commercial == false`
+  (the site's own private filter is paywalled). xe returns neighbouring areas too, so `in_area` filters
+  them by address. Phone: `/services/property_contact_details/<id>`.
+* **spitogatos.gr**: Reese84 challenge on `/`, then work from `/robots.txt` with in-page `fetch` to
+  `/n_api/v1/properties/search-results` (30/page) and `/n_api/v1/properties/<id>` (includes the
+  `enquirer` = owner name/phone/e-mail). Private = no `agent_id` and an `enquirerId`. Send
+  `Accept-Language: el` or texts come back machine-translated to English. `floorNumber`: 1–4 =
+  basement…mezzanine, n > 5 → (n − 5)ος. Ad URL = `/aggelia/11<id>`.
+* Private ads are 2–5% of all ads and sorted last, so searches scan every page. That is expected.
+
+## Frontend conventions
+
+* HeroUI **v3** (compound components: `Card.Header`, `Modal.Backdrop/Container/Dialog`, …). Use default
+  HeroUI styling. No custom component CSS, no glassmorphism (never `variant="blur"` backdrops). Layout
+  with Tailwind utility classes only. Animations with `motion/react`.
+* All API access goes through `src/lib/api.ts`. Live job state comes from SSE in `src/hooks/useJob.ts`.
+* Errors → `useApp().showError(err)` → `ErrorDialog` (with "Copy error"). Warnings → toasts.
+* Developer-only UI (logs, raw data, ledger clean-up, advanced settings) is gated by `devMode`.

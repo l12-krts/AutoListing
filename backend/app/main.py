@@ -1,0 +1,242 @@
+"""FastAPI application. Run with ``python run.py`` (the Electron app does this for you)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from typing import Optional
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel
+
+from . import __version__
+from .browser import chrome_major_version, find_chrome
+from .config import settings_store
+from .entry.crm import CRMClient
+from .errors import AppError, wrap_exception
+from .ledger import ledger
+from .models import SearchCriteria
+from .pipeline import LOG_BUFFER, delete_created, manager
+from .processing.vocab import FEATURE_LABELS, PROPERTY_TYPES, SEARCHABLE_TYPES
+
+log = logging.getLogger("autolisting.api")
+
+app = FastAPI(title="AutoListing", version=__version__)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # the API only listens on 127.0.0.1
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.exception_handler(AppError)
+async def app_error_handler(_: Request, err: AppError):
+    status = 401 if err.code == "CRM_AUTH" else 409 if err.code in ("BUSY", "NOT_READY") else 400
+    return JSONResponse(status_code=status, content={"error": err.to_dict()})
+
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(_: Request, exc: Exception):
+    log.exception("Unhandled API error")
+    return JSONResponse(status_code=500, content={"error": wrap_exception(exc, "talking to the backend").to_dict()})
+
+
+# --- meta ------------------------------------------------------------------------------
+
+@app.get("/api/health")
+def health():
+    return {"ok": True, "version": __version__}
+
+
+@app.get("/api/meta")
+def meta():
+    return {
+        "version": __version__,
+        "property_types": {
+            category: [{"value": t, "label": PROPERTY_TYPES[t][1]} for t in types]
+            for category, types in SEARCHABLE_TYPES.items()
+        },
+        "feature_labels": FEATURE_LABELS,
+        "default_areas": ["Χαλάνδρι", "Βριλήσσια", "Μαρούσι", "Αγία Παρασκευή", "Χολαργός", "Μελίσσια"],
+    }
+
+
+# --- settings --------------------------------------------------------------------------
+
+@app.get("/api/settings")
+def get_settings():
+    return settings_store.get().public()
+
+
+@app.put("/api/settings")
+def put_settings(changes: dict):
+    return settings_store.update(changes).public()
+
+
+@app.post("/api/settings/test")
+def test_settings():
+    """Checks the CRM login and that Chrome can be found."""
+    settings = settings_store.get()
+    result: dict = {"crm": {"ok": False}, "chrome": {"ok": False}}
+    crm = CRMClient(settings.crm_base_url, settings.crm_username, settings.crm_password)
+    try:
+        info = crm.login()
+        result["crm"] = {"ok": True, "user": info.get("User"), "user_id": info.get("UserID")}
+    except AppError as err:
+        result["crm"] = {"ok": False, "error": err.to_dict()}
+    finally:
+        crm.close()
+    try:
+        path = find_chrome(settings.chrome_path)
+        result["chrome"] = {"ok": True, "path": path, "version": chrome_major_version(path)}
+    except AppError as err:
+        result["chrome"] = {"ok": False, "error": err.to_dict()}
+    return result
+
+
+# --- areas (from the CRM's own location list) ------------------------------------------
+
+@app.get("/api/locations")
+def locations(q: str):
+    settings = settings_store.get()
+    crm = CRMClient(settings.crm_base_url, settings.crm_username, settings.crm_password)
+    try:
+        items = crm.search_locations(q)
+    finally:
+        crm.close()
+    out = []
+    for item in items[:40]:
+        district = item.get("DistrictDescription")
+        city = item.get("CityDescription")
+        name = district or city or item.get("CountyDescription") or ""
+        out.append({
+            "label": f"{district} ({city})" if district and city else name,
+            "name": name,
+            "city": city,
+            "county": item.get("CountyDescription"),
+            "crm_location_id": item.get("ID"),
+            "region_id": item.get("Region"),
+            "county_id": item.get("County"),
+            "city_id": item.get("City"),
+            "district_id": item.get("District"),
+            "path": item.get("Description"),
+        })
+    # Cities first, then their neighbourhoods
+    out.sort(key=lambda a: (a["district_id"] is not None, a["label"]))
+    return out
+
+
+# --- jobs ------------------------------------------------------------------------------
+
+class SubmitRequest(BaseModel):
+    uids: list[str]
+    test_run: bool = False
+
+
+def _job_or_404(job_id: str):
+    job = manager.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job not found")
+    return job
+
+
+@app.post("/api/jobs")
+def start_job(criteria: SearchCriteria):
+    job = manager.start_search(criteria)
+    return job.snapshot()
+
+
+@app.get("/api/jobs")
+def list_jobs():
+    return [
+        {"id": j.id, "state": j.state, "created_at": j.created_at, "summary": j.summary}
+        for j in reversed(list(manager.jobs.values()))
+    ]
+
+
+@app.get("/api/jobs/{job_id}")
+def get_job(job_id: str, raw: bool = False):
+    return _job_or_404(job_id).snapshot(include_raw=raw)
+
+
+@app.get("/api/jobs/{job_id}/listings/{uid}")
+def get_listing(job_id: str, uid: str):
+    job = _job_or_404(job_id)
+    listing = job.listings.get(uid)
+    if not listing:
+        raise HTTPException(404, "Listing not found")
+    return listing.model_dump()
+
+
+@app.post("/api/jobs/{job_id}/submit")
+def submit_job(job_id: str, body: SubmitRequest):
+    job = _job_or_404(job_id)
+    manager.start_submit(job, body.uids, test_run=body.test_run)
+    return job.snapshot()
+
+
+@app.post("/api/jobs/{job_id}/cancel")
+def cancel_job(job_id: str):
+    job = _job_or_404(job_id)
+    manager.cancel(job)
+    return {"ok": True}
+
+
+@app.get("/api/jobs/{job_id}/events")
+async def job_events(job_id: str, request: Request, after: int = -1):
+    """Server-Sent Events stream of everything that happens in a job."""
+    job = _job_or_404(job_id)
+
+    async def stream():
+        cursor = after + 1
+        idle = 0.0
+        while True:
+            if await request.is_disconnected():
+                return
+            with job.lock:
+                new = job.events[cursor:]
+            for event in new:
+                yield f"id: {event['seq']}\nevent: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False, default=str)}\n\n"
+            cursor += len(new)
+            if new:
+                idle = 0.0
+            else:
+                idle += 0.25
+                if idle >= 15:
+                    idle = 0.0
+                    yield ": keep-alive\n\n"
+            await asyncio.sleep(0.25)
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# --- ledger / developer tools ----------------------------------------------------------
+
+class DeleteRequest(BaseModel):
+    ids: list[int]
+
+
+@app.get("/api/ledger")
+def get_ledger(include_deleted: bool = False):
+    return ledger.list(include_deleted=include_deleted)
+
+
+@app.post("/api/ledger/delete")
+def delete_ledger_records(body: DeleteRequest):
+    """Delete CRM records that this app created (and only those)."""
+    if manager.active():
+        raise AppError("BUSY", "Already working", "Wait for the current task to finish first.")
+    return delete_created(body.ids)
+
+
+@app.get("/api/logs")
+def logs(limit: int = 500, level: Optional[str] = None):
+    items = list(LOG_BUFFER)
+    if level:
+        items = [i for i in items if i["level"] == level.upper()]
+    return items[-limit:]

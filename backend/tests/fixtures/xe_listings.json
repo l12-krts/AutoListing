@@ -1,0 +1,2016 @@
+[
+ {
+  "summary": {
+   "id": "1015ce81-4d68-4e36-9b6d-ba3946b1c63c",
+   "www_id": "1015ce81-4d68-4e36-9b6d-ba3946b1c63c",
+   "item_type": "residence",
+   "type": "APARTMENT",
+   "transaction_type": "SALE",
+   "address": "Χαλάνδρι (Αγία Άννα)",
+   "geo_lat": 38.0208689,
+   "geo_lng": 23.7916374,
+   "geo_is_address_hidden": false,
+   "ad_group_id": null,
+   "levels": [
+    "2ος"
+   ],
+   "bedrooms": 2,
+   "bathrooms": 1,
+   "construction_year": 1995,
+   "display_golden_border": true,
+   "promoted": true,
+   "owner_logo": null,
+   "price_per_unit_area": 5192.31,
+   "company_title": null,
+   "is_commercial": false,
+   "sponsored": false,
+   "title": "Διαμέρισμα 78 τ.μ.",
+   "title_abbreviation": "Διαμέρισμα 78 τ.μ.",
+   "price": "405.000 €",
+   "headline_distinctive_offer": "405.000 €",
+   "auction_date": null,
+   "distinctive_offer": "405k €",
+   "land_for_flats_percentage_formatted": null,
+   "price_with_abbreviation": "405k €",
+   "price_per_square_meter": "5.192 €/τ.μ.",
+   "size_with_square_meter": "78 τ.μ.",
+   "date": "πριν από 8 ώρες",
+   "active_time_literal": "Πριν 7 ώρες",
+   "extra_seo_info": "Πώληση κατοικίας",
+   "extra_seo_info_property_tile": null,
+   "image_alt": "Πώληση κατοικίας Χαλάνδρι (Αγία Άννα) Διαμέρισμα 78 τ.μ. ανακαινισμένο",
+   "image_gallery": [],
+   "url": "https://www.xe.gr/property/d/poliseis-katoikion/1015ce81-4d68-4e36-9b6d-ba3946b1c63c/chalandri-agia-anna-405000-78",
+   "unique_group_url": null,
+   "show_formatted_owner_logo": null,
+   "tile_details": [
+    {
+     "icon": "icon-bedroom",
+     "value": "2",
+     "suffix": "υ/δ"
+    },
+    {
+     "icon": "icon-bathroom",
+     "value": "1",
+     "suffix": "μπ."
+    },
+    {
+     "icon": "icon-house-construction",
+     "value": "1995"
+    }
+   ],
+   "publication_text_html": "<p><strong>ΠΩΛΕΙΤΑΙ ΔΙΑΜΕΡΙΣΜΑ</strong> 3αρι (78 τ.μ.) στο ΧΑΛΑΝΔΡΙ σύνορα με τη ΦΙΛΟΘΕΗ, στο 2ο όροφο τριώροφης οικοδομής εντός οικοπέδου 622 τ.μ. κατασκευής έτους 1995, με ξεχωριστή κουζίνα, πολύ κοντά στη νέα στάση του Μετρό «Σίδερα» της γραμμής 4, περιοχή Σίδερα Χαλανδρίου. Είναι ειδικής και πολυτελούς κατασκευής και διαθέτει αποκλειστική υπαίθρια θέση στάθμευσης. Επίσης, διατίθενται ξεχωριστά και άλλοι χώροι. Όλα τα έγγραφα, όπως συμβόλαια, κατόψεις και άλλα έγραφα του ιστορικού της ιδιοκτησίας βρίσκονται αναρτημένα στην<strong> ολοκληρωμένη Ηλεκτρονική Ταυτότητα </strong>της ιδιοκτησίας. <strong>Διαθέτει αποκλειστικό αυτόνομο δικό του σύστημα θέρμανσης φυσικού αερίου με ενδοδαπέδια σύνδεση των σωμάτων θέρμανσης και είναι Α+ ενεργειακής κλάσης.</strong>  Δεχόμαστε μόνο σοβαρές προτάσεις. </p><p><strong>Τιμή πώλησης<u>:</u> 405.000 ευρώ</strong> Πληροφορίες:<strong> 6900000000, </strong></p><p>ώρες επικοινωνίας:10.00-13.00 και  17.00-20.00, Κος Δοκιμή.</p><p>          Επισκέψεις γίνονται μόνον με ραντεβού.</p><p>         <strong> ΜΕΣΙΤΕΣ ΑΠΟΚΛΕΙΟΝΤΑΙ.</strong></p><p><br></p><p><br></p>",
+   "realtor_profile_url": null,
+   "realtor_profile_hidden": false,
+   "video": false,
+   "virtual_tour": false,
+   "owner_email_visible": true,
+   "_area": {
+    "label": "Χαλάνδρι",
+    "name": "Χαλάνδρι",
+    "city": "Χαλάνδρι",
+    "crm_location_id": null,
+    "region_id": null,
+    "county_id": null,
+    "city_id": null,
+    "district_id": null
+   }
+  },
+  "detail": {
+   "id": "1015ce81-4d68-4e36-9b6d-ba3946b1c63c",
+   "www_id": "1015ce81-4d68-4e36-9b6d-ba3946b1c63c",
+   "item_type": "residence",
+   "type": "APARTMENT",
+   "transaction_type": "SALE",
+   "address": "Χαλάνδρι (Αγία Άννα)",
+   "geo_lat": 38.0208689,
+   "geo_lng": 23.7916374,
+   "geo_is_address_hidden": false,
+   "ad_group_id": null,
+   "levels": [
+    "2ος"
+   ],
+   "bedrooms": 2,
+   "bathrooms": 1,
+   "construction_year": 1995,
+   "display_golden_border": true,
+   "promoted": true,
+   "owner_logo": null,
+   "price_per_unit_area": 5192.31,
+   "company_title": null,
+   "is_commercial": false,
+   "sponsored": false,
+   "customer_ref_id": null,
+   "owner_address": null,
+   "profile_description": null,
+   "is_phone_hidden": false,
+   "title": "Διαμέρισμα 78 τ.μ.",
+   "price": "405.000 €",
+   "headline_price": "405.000 €",
+   "address_separated": [
+    "Χαλάνδρι",
+    "Αγία Άννα"
+   ],
+   "price_with_abbreviation": "405k €",
+   "price_per_square_meter": "5.192 €/τ.μ.",
+   "edit_ad_url": null,
+   "size_with_square_meter": "78 τ.μ.",
+   "date": "πριν από 8 ώρες",
+   "extra_seo_info": "Πώληση κατοικίας",
+   "details_modal_meta_title": "Πώληση κατοικίας - Διαμέρισμα, 78 τ.μ., Χαλάνδρι, 405.000 €",
+   "details_modal_title": "Πώληση κατοικίας, 78 τ.μ., Χαλάνδρι, 405.000 €",
+   "image_alt": "Πώληση κατοικίας Χαλάνδρι (Αγία Άννα) Διαμέρισμα 78 τ.μ. ανακαινισμένο",
+   "image_gallery": [],
+   "url": "https://www.xe.gr/property/d/poliseis-katoikion/1015ce81-4d68-4e36-9b6d-ba3946b1c63c/chalandri-agia-anna-405000-78",
+   "type_title": "Διαμέρισμα",
+   "ad_meta_title": "Διαμέρισμα προς πώληση 78 τ.μ. Χαλάνδρι (Αγία Άννα) (Ιδιώτης)",
+   "ad_meta_description": "Ανακάλυψε κατοικία 78 τ.μ. προς πώληση σε Χαλάνδρι (Αγία Άννα). Όλα τα διαθέσιμα ακίνητα της αγοράς, χωρίς διπλές αγγελίες & προβολή σε χάρτη, μόνο στη Χρυσή Ευκαιρία!",
+   "video_gallery": [],
+   "virtual_tour_gallery": [],
+   "creation_date": "9 Οκτωβρίου 2026",
+   "publication_start_date": "9 Οκτωβρίου 2026",
+   "hide_address_radius": null,
+   "show_formatted_address_for_default_locale": "Οδός Δοκιμής 1, Χαλάνδρι 152 32, Ελλάδα",
+   "show_publication_text": "ΠΩΛΕΙΤΑΙ ΔΙΑΜΕΡΙΣΜΑ 3αρι (78 τ.μ.) στο ΧΑΛΑΝΔΡΙ σύνορα με τη ΦΙΛΟΘΕΗ, στο 2ο όροφο τριώροφης οικοδομής εντός οικοπέδου 622 τ.μ. κατασκευής έτους 1995, με ξεχωριστή κουζίνα, πολύ κοντά στη νέα στάση του Μετρό «Σίδερα» της γραμμής 4, περιοχή Σίδερα Χαλανδρίου. Είναι ειδικής και πολυτελούς κατασκευής και διαθέτει αποκλειστική υπαίθρια θέση στάθμευσης. Επίσης, διατίθενται ξεχωριστά και άλλοι χώροι. Όλα τα έγγραφα, όπως συμβόλαια, κατόψεις και άλλα έγραφα του ιστορικού της ιδιοκτησίας βρίσκονται αναρτημένα στην ολοκληρωμένη Ηλεκτρονική Ταυτότητα της ιδιοκτησίας. Διαθέτει αποκλειστικό αυτόνομο δικό του σύστημα θέρμανσης φυσικού αερίου με ενδοδαπέδια σύνδεση των σωμάτων θέρμανσης και είναι Α+ ενεργειακής κλάσης.  Δεχόμαστε μόνο σοβαρές προτάσεις. Τιμή πώλησης: 405.000 ευρώ Πληροφορίες: 6900000000, ώρες επικοινωνίας:10.00-13.00 και  17.00-20.00, Κος Δοκιμή.          Επισκέψεις γίνονται μόνον με ραντεβού.          ΜΕΣΙΤΕΣ ΑΠΟΚΛΕΙΟΝΤΑΙ.",
+   "show_publication_text_html": "<p><strong>ΠΩΛΕΙΤΑΙ ΔΙΑΜΕΡΙΣΜΑ</strong> 3αρι (78 τ.μ.) στο ΧΑΛΑΝΔΡΙ σύνορα με τη ΦΙΛΟΘΕΗ, στο 2ο όροφο τριώροφης οικοδομής εντός οικοπέδου 622 τ.μ. κατασκευής έτους 1995, με ξεχωριστή κουζίνα, πολύ κοντά στη νέα στάση του Μετρό «Σίδερα» της γραμμής 4, περιοχή Σίδερα Χαλανδρίου. Είναι ειδικής και πολυτελούς κατασκευής και διαθέτει αποκλειστική υπαίθρια θέση στάθμευσης. Επίσης, διατίθενται ξεχωριστά και άλλοι χώροι. Όλα τα έγγραφα, όπως συμβόλαια, κατόψεις και άλλα έγραφα του ιστορικού της ιδιοκτησίας βρίσκονται αναρτημένα στην<strong> ολοκληρωμένη Ηλεκτρονική Ταυτότητα </strong>της ιδιοκτησίας. <strong>Διαθέτει αποκλειστικό αυτόνομο δικό του σύστημα θέρμανσης φυσικού αερίου με ενδοδαπέδια σύνδεση των σωμάτων θέρμανσης και είναι Α+ ενεργειακής κλάσης.</strong>  Δεχόμαστε μόνο σοβαρές προτάσεις. </p><p><strong>Τιμή πώλησης<u>:</u> 405.000 ευρώ</strong> Πληροφορίες:<strong> 6900000000, </strong></p><p>ώρες επικοινωνίας:10.00-13.00 και  17.00-20.00, Κος Δοκιμή.</p><p>          Επισκέψεις γίνονται μόνον με ραντεβού.</p><p>         <strong> ΜΕΣΙΤΕΣ ΑΠΟΚΛΕΙΟΝΤΑΙ.</strong></p><p><br></p><p><br></p>",
+   "show_publication_text_teaser": "<p><strong>ΠΩΛΕΙΤΑΙ ΔΙΑΜΕΡΙΣΜΑ</strong> 3αρι (78 τ.μ.) στο ΧΑΛΑΝΔΡΙ σύνορα με τη ΦΙΛΟΘΕΗ, στο 2ο όροφο τριώροφης οικοδομής εντός οικοπέδου 622 τ.μ. κατασκευής έτους 1995, με ξεχωριστή κουζίνα, πολύ κοντά στη νέα στάση του Μετρό «Σίδερα» της γραμμής 4, περιοχή Σίδερα</p>",
+   "characteristics_list": [
+    {
+     "id": "bedrooms",
+     "text": "Υπνοδωμάτια",
+     "icon": "icon-bedroom",
+     "value": "2 (Master: 1)",
+     "category": "basic"
+    },
+    {
+     "id": "unit_floor",
+     "text": "Όροφος",
+     "icon": "icon-levels",
+     "value": "2ος",
+     "category": "basic"
+    },
+    {
+     "id": "bathrooms",
+     "text": "Μπάνια",
+     "icon": "icon-bathroom",
+     "value": "1",
+     "category": "basic"
+    },
+    {
+     "id": "construction_year",
+     "text": "Έτος κατασκευής",
+     "icon": "icon-house-construction",
+     "value": "1995",
+     "category": "basic"
+    },
+    {
+     "id": "condition",
+     "text": "Κατάσταση",
+     "icon": "icon-house-condition",
+     "value": "Ανακαινισμένο",
+     "hideLabel": true,
+     "category": "basic"
+    },
+    {
+     "id": "renovation_year",
+     "text": "Έτος ανακαίνισης",
+     "icon": "icon-renovation-date",
+     "value": "2025",
+     "category": "basic"
+    },
+    {
+     "id": "energy_class",
+     "text": "Ενεργειακή κλάση",
+     "icon": "icon-energy-class",
+     "value": "Α+",
+     "category": "basic"
+    },
+    {
+     "id": "property_orientation",
+     "text": "Προσανατολισμός",
+     "icon": "icon-compass",
+     "value": "Γωνιακό",
+     "hideLabel": true,
+     "category": "basic"
+    },
+    {
+     "id": "heating_autonomy",
+     "text": "Θέρμανση",
+     "icon": "icon-heating",
+     "value": "Πλήρως αυτόνομη",
+     "hideLabel": false,
+     "category": "heating_cooling"
+    },
+    {
+     "id": "main_heating_source",
+     "text": "Μέσο θέρμανσης",
+     "icon": "icon-heating",
+     "value": "Φυσικό αέριο",
+     "category": "heating_cooling"
+    },
+    {
+     "id": "parking_spots",
+     "text": "Parking",
+     "icon": "icon-parking",
+     "value": "2 θέσεις",
+     "category": "exterior"
+    },
+    {
+     "id": "parking_type",
+     "text": "Τύπος parking",
+     "icon": "icon-parking-type",
+     "value": "Υπαίθριο",
+     "category": "exterior"
+    },
+    {
+     "id": "available_from",
+     "text": "Διαθέσιμο από",
+     "icon": "icon-calendar",
+     "value": "10/10/2026",
+     "category": "basic"
+    },
+    {
+     "id": "furnished",
+     "text": "Επιπλωμένο",
+     "icon": "icon-furnished",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "pets_allowed",
+     "text": "Επιτρέπονται κατοικίδια",
+     "icon": "icon-pets",
+     "value": true,
+     "category": "other"
+    },
+    {
+     "id": "suitable_for",
+     "text": "Κατάλληλο για",
+     "icon": "icon-suitable-for",
+     "value": "Επένδυση, Ιατρείο, Γραφείο, Φοιτητές",
+     "category": "basic"
+    },
+    {
+     "id": "price_is_negotiable",
+     "text": "Τιμή συζητήσιμη",
+     "icon": "icon-house-offer",
+     "value": false,
+     "category": "basic"
+    },
+    {
+     "id": "sale_available_for_land_for_flats",
+     "text": "Διατίθεται και για αντιπαροχή",
+     "icon": "icon-coverage-coefficient",
+     "value": false,
+     "category": "basic"
+    },
+    {
+     "id": "air_conditioner",
+     "text": "Κλιματισμός",
+     "icon": "icon-aircondition",
+     "value": false,
+     "category": "heating_cooling"
+    },
+    {
+     "id": "solar_water_heater",
+     "text": "Ηλιακός θερμοσίφωνας",
+     "icon": "icon-sun",
+     "value": true,
+     "category": "heating_cooling"
+    },
+    {
+     "id": "land_size_sqm",
+     "text": "Εμβαδό Οικοπέδου",
+     "icon": "icon-area-size",
+     "value": "622 τ.μ.",
+     "category": "exterior"
+    },
+    {
+     "id": "heating_info_extra_characteristics",
+     "text": "Χαρακτηριστικά θέρμανσης",
+     "icon": "icon-heating",
+     "value": "Ενδοδαπέδια θέρμανση, Καλοριφέρ",
+     "category": "heating_cooling"
+    },
+    {
+     "id": "frames",
+     "text": "Κουφώματα",
+     "icon": "icon-frames",
+     "value": "Ξύλινα",
+     "category": "interior"
+    },
+    {
+     "id": "glass_type",
+     "text": "Τζάμια",
+     "icon": "icon-glass",
+     "value": "Διπλά",
+     "category": "interior"
+    },
+    {
+     "id": "has_elevator",
+     "text": "Ασανσέρ",
+     "icon": "icon-elevator",
+     "value": true,
+     "category": "interior"
+    },
+    {
+     "id": "painted",
+     "text": "Βαμμένο",
+     "icon": "icon-paint-brush",
+     "value": true,
+     "category": "interior"
+    },
+    {
+     "id": "secure_door",
+     "text": "Πόρτα ασφαλείας",
+     "icon": "icon-security-door",
+     "value": true,
+     "category": "interior"
+    },
+    {
+     "id": "floor_type",
+     "text": "Δάπεδο",
+     "icon": "icon-floors",
+     "value": "Πλακάκι, Μάρμαρο",
+     "category": "interior"
+    },
+    {
+     "id": "alarm",
+     "text": "Συναγερμός",
+     "icon": "icon-alarm",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "pool",
+     "text": "Πισίνα",
+     "icon": "icon-pool",
+     "value": false,
+     "category": "exterior"
+    },
+    {
+     "id": "tents",
+     "text": "Τέντες",
+     "icon": "icon-canopy",
+     "value": false,
+     "category": "exterior"
+    },
+    {
+     "id": "fireplace",
+     "text": "Τζάκι",
+     "icon": "icon-fireplace",
+     "value": false,
+     "category": "heating_cooling"
+    },
+    {
+     "id": "styles",
+     "text": "Στυλ",
+     "icon": "icon-styling",
+     "value": "Πολυτελές",
+     "hideLabel": true,
+     "category": "basic"
+    },
+    {
+     "id": "internal_staircase",
+     "text": "Εσωτερική σκάλα",
+     "icon": "icon-stairs",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "barbecue",
+     "text": "Μπάρμπεκιου",
+     "icon": "icon-grill",
+     "value": false,
+     "category": "exterior"
+    },
+    {
+     "id": "insect_screens",
+     "text": "Σίτες",
+     "icon": "icon-window-screen",
+     "value": false,
+     "category": "exterior"
+    },
+    {
+     "id": "electric_power",
+     "text": "Ρεύμα",
+     "icon": "icon-electricity",
+     "value": "Νυχτερινό, Τριφασικό",
+     "category": "other"
+    },
+    {
+     "id": "energy_fireplace",
+     "text": "Ενεργειακό τζάκι",
+     "icon": "icon-fireplace",
+     "value": false,
+     "category": "heating_cooling"
+    },
+    {
+     "id": "jacuzzi",
+     "text": "Τζακούζι",
+     "icon": "icon-jacuzzi",
+     "value": false,
+     "category": "exterior"
+    },
+    {
+     "id": "smoke_detection",
+     "text": "Ανίχνευση καπνού",
+     "icon": "icon-smoke-detector",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "fire_extinguisher",
+     "text": "Πυροσβεστήρες",
+     "icon": "icon-fire-sprinklers",
+     "value": true,
+     "category": "interior"
+    },
+    {
+     "id": "fire_extinguishing_system",
+     "text": "Σύστημα πυρόσβεσης",
+     "icon": "icon-fire-sprinklers",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "security_cameras",
+     "text": "Κάμερες ασφαλείας",
+     "icon": "icon-security-camera",
+     "value": true,
+     "category": "interior"
+    },
+    {
+     "id": "video_intercom",
+     "text": "Θυροτηλεόραση",
+     "icon": "icon-video",
+     "value": true,
+     "category": "interior"
+    },
+    {
+     "id": "satellite_antenna",
+     "text": "Δορυφορική κεραία",
+     "icon": "icon-antenna",
+     "value": true,
+     "category": "other"
+    },
+    {
+     "id": "drainage",
+     "text": "Αποχέτευση",
+     "icon": "icon-drainage",
+     "value": true,
+     "category": "other"
+    },
+    {
+     "id": "cargo_lift",
+     "text": "Ανελκυστήρας φορτίων",
+     "icon": "icon-cargo-elevator",
+     "value": false,
+     "category": "other"
+    },
+    {
+     "id": "loading_ramp",
+     "text": "Ράμπα εκφόρτωσης",
+     "icon": "icon-cargo-ramp",
+     "value": true,
+     "category": "other"
+    },
+    {
+     "id": "ventilation",
+     "text": "Εξαερισμός",
+     "icon": "icon-ventilation",
+     "value": false,
+     "category": "heating_cooling"
+    },
+    {
+     "id": "false_ceiling",
+     "text": "Ψευδοροφή",
+     "icon": "icon-ceiling-panels",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "structured_wiring",
+     "text": "Δομημένη καλωδίωση",
+     "icon": "icon-electric-wiring",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "equipped",
+     "text": "Με εξοπλισμό",
+     "icon": "icon-gear",
+     "value": false,
+     "category": "other"
+    },
+    {
+     "id": "parking_amenities",
+     "text": "Χαρακτηριστικά parking",
+     "icon": "icon-additional-list",
+     "value": "Ηλεκτρική πόρτα",
+     "category": "exterior"
+    },
+    {
+     "id": "parking_suitable_for",
+     "text": "Parking κατάλληλο για",
+     "icon": "icon-parking-for",
+     "value": "Αυτοκίνητα, Μοτοσυκλέτες",
+     "category": "exterior"
+    },
+    {
+     "id": "parking_total_size",
+     "text": "Εμβαδό Parking",
+     "icon": "icon-parking-size",
+     "value": "25 τ.μ.",
+     "category": "exterior"
+    },
+    {
+     "id": "city_plan_relation",
+     "text": "Σχέδιο πόλης",
+     "icon": "icon-blueprint",
+     "value": "Εντός σχεδίου",
+     "hideLabel": true,
+     "category": "other"
+    },
+    {
+     "id": "land_tilt",
+     "text": "Κλίση γεωτεμαχίου",
+     "icon": "icon-angle",
+     "value": "Επίπεδο",
+     "category": "other"
+    },
+    {
+     "id": "land_info_additional_characteristics",
+     "text": "Xαρακτηριστικά γεωτεμαχίου",
+     "icon": "icon-additional-list",
+     "value": "Περίφραξη, Γεώτρηση, Κτίσμα, Άρτιο, Οικοδομήσιμο, Άδεια οικοδομής",
+     "category": "other"
+    },
+    {
+     "id": "floors",
+     "text": "Όροφοι κτιρίου",
+     "icon": "icon-levels",
+     "value": "2",
+     "category": "basic"
+    },
+    {
+     "id": "building_size_sqm",
+     "text": "Εμβαδό κτιρίου",
+     "icon": "icon-area-size",
+     "value": "250 τ.μ.",
+     "category": "other"
+    },
+    {
+     "id": "building_energy_class",
+     "text": "Ενεργειακή κλάση κτιρίου",
+     "icon": "icon-energy-class",
+     "value": "Α+",
+     "category": "other"
+    }
+   ],
+   "active_ads": "",
+   "professional_account_creation_date": null,
+   "show_professional_statistics": false,
+   "realtor_id": null,
+   "realtor_profile_company_description": "",
+   "show_formatted_owner_logo": null,
+   "owner_email_visible": true,
+   "loan_calculator_applicable": true,
+   "transaction_type_label": "Πώληση",
+   "auction_date": null
+  },
+  "ld": {
+   "@context": "https://schema.org/",
+   "@type": "RealEstateListing",
+   "name": "Πώληση κατοικίας, Διαμέρισμα 78 τ.μ., Χαλάνδρι",
+   "description": "ΠΩΛΕΙΤΑΙ ΔΙΑΜΕΡΙΣΜΑ 3αρι (78 τ.μ.) στο ΧΑΛΑΝΔΡΙ σύνορα με τη ΦΙΛΟΘΕΗ, στο 2ο όροφο τριώροφης οικοδομής εντός οικοπέδου 622 τ.μ. κατασκευής έτους 1995, με ξεχωριστή κουζίνα, πολύ κοντά στη νέα στάση του Μετρό «Σίδερα» της γραμμής 4, περιοχή Σίδερα Χαλανδρίου. Είναι ειδικής και πολυτελούς κατασκευής και διαθέτει αποκλειστική υπαίθρια θέση στάθμευσης. Επίσης, διατίθενται ξεχωριστά και άλλοι χώροι. Όλα τα έγγραφα, όπως συμβόλαια, κατόψεις και άλλα έγραφα του ιστορικού της ιδιοκτησίας βρίσκονται αναρτημένα στην ολοκληρωμένη Ηλεκτρονική Ταυτότητα της ιδιοκτησίας. Διαθέτει αποκλειστικό αυτόνομο δικό του σύστημα θέρμανσης φυσικού αερίου με ενδοδαπέδια σύνδεση των σωμάτων θέρμανσης και είναι Α+ ενεργειακής κλάσης.  Δεχόμαστε μόνο σοβαρές προτάσεις. Τιμή πώλησης: 405.000 ευρώ Πληροφορίες: 6900000000, ώρες επικοινωνίας:10.00-13.00 και  17.00-20.00, Κος Δοκιμή.          Επισκέψεις γίνονται μόνον με ραντεβού.          ΜΕΣΙΤΕΣ ΑΠΟΚΛΕΙΟΝΤΑΙ.",
+   "url": "https://www.xe.gr/property/d/poliseis-katoikion/1015ce81-4d68-4e36-9b6d-ba3946b1c63c/chalandri-agia-anna-405000-78",
+   "image": [
+    "https://rodeo.cdn.xe.gr/rodeo-static/packs/static/images/icons/placeholder_real_estate-fee8fc8f3bdb85b0a8dc.jpg"
+   ],
+   "datePosted": "2026-10-09T14:34:17Z",
+   "mainEntity": {
+    "@type": "Apartment",
+    "name": "Πώληση κατοικίας, Διαμέρισμα 78 τ.μ., Χαλάνδρι",
+    "address": {
+     "@type": "PostalAddress",
+     "streetAddress": "Οδός Δοκιμής 1, Χαλάνδρι 152 32, Ελλάδα",
+     "addressRegion": "Περιφερειακή ενότητα Βορείου Τομέα Αθηνών",
+     "addressLocality": "Χαλάνδρι",
+     "addressCountry": "GR"
+    },
+    "floorSize": {
+     "@type": "QuantitativeValue",
+     "value": "78",
+     "unitCode": "MTK"
+    },
+    "numberOfRooms": {
+     "@type": "QuantitativeValue",
+     "value": 2
+    },
+    "numberOfBathroomsTotal": 1,
+    "yearBuilt": 1995,
+    "petsAllowed": true,
+    "floorLevel": "2ος",
+    "amenityFeature": [
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Υπνοδωμάτια: 2 (Master: 1)"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Όροφος: 2ος"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Μπάνια: 1"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Έτος κατασκευής: 1995"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Κατάσταση"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Έτος ανακαίνισης: 2025"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Ενεργειακή κλάση: Α+"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Προσανατολισμός"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Θέρμανση: Πλήρως αυτόνομη"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Μέσο θέρμανσης: Φυσικό αέριο"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Parking: 2 θέσεις"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Τύπος parking: Υπαίθριο"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Διαθέσιμο από: 10/10/2026"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Επιτρέπονται κατοικίδια"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Κατάλληλο για: Επένδυση, Ιατρείο, Γραφείο, Φοιτητές"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Ηλιακός θερμοσίφωνας"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Εμβαδό Οικοπέδου: 622 τ.μ."
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Χαρακτηριστικά θέρμανσης: Ενδοδαπέδια θέρμανση, Καλοριφέρ"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Κουφώματα: Ξύλινα"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Τζάμια: Διπλά"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Ασανσέρ"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Βαμμένο"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Πόρτα ασφαλείας"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Δάπεδο: Πλακάκι, Μάρμαρο"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Στυλ"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Ρεύμα: Νυχτερινό, Τριφασικό"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Πυροσβεστήρες"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Κάμερες ασφαλείας"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Θυροτηλεόραση"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Δορυφορική κεραία"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Αποχέτευση"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Ράμπα εκφόρτωσης"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Χαρακτηριστικά parking: Ηλεκτρική πόρτα"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Parking κατάλληλο για: Αυτοκίνητα, Μοτοσυκλέτες"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Εμβαδό Parking: 25 τ.μ."
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Σχέδιο πόλης"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Κλίση γεωτεμαχίου: Επίπεδο"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Xαρακτηριστικά γεωτεμαχίου: Περίφραξη, Γεώτρηση, Κτίσμα, Άρτιο, Οικοδομήσιμο, Άδεια οικοδομής"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Όροφοι κτιρίου: 2"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Εμβαδό κτιρίου: 250 τ.μ."
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Ενεργειακή κλάση κτιρίου: Α+"
+     }
+    ]
+   }
+  },
+  "contact": {
+   "phones": [
+    {
+     "number": "6900000000",
+     "primary": true,
+     "type": "MOBILE"
+    }
+   ],
+   "contact_hours_from": null,
+   "contact_hours_to": null
+  }
+ },
+ {
+  "summary": {
+   "id": "207ddc9c-ac94-4c1a-80ef-9c951ab237e7",
+   "www_id": "207ddc9c-ac94-4c1a-80ef-9c951ab237e7",
+   "item_type": "residence",
+   "type": "APARTMENT",
+   "transaction_type": "SALE",
+   "address": "Μελίσσια (Όριο Βριλησσίων)",
+   "geo_lat": 38.0472699,
+   "geo_lng": 23.8350202,
+   "geo_is_address_hidden": false,
+   "ad_group_id": null,
+   "levels": [
+    "2ος"
+   ],
+   "bedrooms": 1,
+   "bathrooms": 1,
+   "construction_year": 1982,
+   "display_golden_border": false,
+   "promoted": false,
+   "owner_logo": null,
+   "price_per_unit_area": 3459.46,
+   "company_title": null,
+   "is_commercial": false,
+   "sponsored": false,
+   "title": "Διαμέρισμα 37 τ.μ.",
+   "title_abbreviation": "Διαμέρισμα 37 τ.μ.",
+   "price": "128.000 €",
+   "headline_distinctive_offer": "128.000 €",
+   "auction_date": null,
+   "distinctive_offer": "128k €",
+   "land_for_flats_percentage_formatted": null,
+   "price_with_abbreviation": "128k €",
+   "price_per_square_meter": "3.459 €/τ.μ.",
+   "size_with_square_meter": "37 τ.μ.",
+   "date": "πριν από 1 ημέρα",
+   "active_time_literal": "Πριν 1 μέρα",
+   "extra_seo_info": "Πώληση κατοικίας",
+   "extra_seo_info_property_tile": null,
+   "image_alt": "Πώληση κατοικίας Μελίσσια (Όριο Βριλησσίων) Διαμέρισμα 37 τ.μ. ανακαινισμένο",
+   "image_gallery": [
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/91c18c2b-e461-4846-8be5-d9e580d92497/91c18c2b-e461-4846-8be5-d9e580d92497-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/91c18c2b-e461-4846-8be5-d9e580d92497/91c18c2b-e461-4846-8be5-d9e580d92497-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/0edda7ef-3b06-4188-ac3a-b3d84fb4f218/0edda7ef-3b06-4188-ac3a-b3d84fb4f218-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/0edda7ef-3b06-4188-ac3a-b3d84fb4f218/0edda7ef-3b06-4188-ac3a-b3d84fb4f218-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/db3d666c-3cd0-4686-bbda-fc57b68bfb7e/db3d666c-3cd0-4686-bbda-fc57b68bfb7e-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/db3d666c-3cd0-4686-bbda-fc57b68bfb7e/db3d666c-3cd0-4686-bbda-fc57b68bfb7e-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/1fc991ce-0d62-4435-aac5-b325ede73e6e/1fc991ce-0d62-4435-aac5-b325ede73e6e-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/1fc991ce-0d62-4435-aac5-b325ede73e6e/1fc991ce-0d62-4435-aac5-b325ede73e6e-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/f9109434-ae25-49ba-8020-4890953c420f/f9109434-ae25-49ba-8020-4890953c420f-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/f9109434-ae25-49ba-8020-4890953c420f/f9109434-ae25-49ba-8020-4890953c420f-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/f38d5ca0-c966-4b35-85de-1c9740772416/f38d5ca0-c966-4b35-85de-1c9740772416-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/f38d5ca0-c966-4b35-85de-1c9740772416/f38d5ca0-c966-4b35-85de-1c9740772416-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/648d682a-fae0-4b53-821f-e7eda3e673c6/648d682a-fae0-4b53-821f-e7eda3e673c6-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/648d682a-fae0-4b53-821f-e7eda3e673c6/648d682a-fae0-4b53-821f-e7eda3e673c6-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/b78947b6-44ae-4086-9f47-c0813f26930d/b78947b6-44ae-4086-9f47-c0813f26930d-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/b78947b6-44ae-4086-9f47-c0813f26930d/b78947b6-44ae-4086-9f47-c0813f26930d-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/f2531621-07d4-4e7a-b028-b5c2cdbb026a/f2531621-07d4-4e7a-b028-b5c2cdbb026a-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/f2531621-07d4-4e7a-b028-b5c2cdbb026a/f2531621-07d4-4e7a-b028-b5c2cdbb026a-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/e3bb5f67-8a47-407e-b486-c32f36b986c0/e3bb5f67-8a47-407e-b486-c32f36b986c0-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/e3bb5f67-8a47-407e-b486-c32f36b986c0/e3bb5f67-8a47-407e-b486-c32f36b986c0-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/71abcac1-3528-413e-8988-798b209756d3/71abcac1-3528-413e-8988-798b209756d3-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/71abcac1-3528-413e-8988-798b209756d3/71abcac1-3528-413e-8988-798b209756d3-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/d3a82f8f-da8d-483b-bf00-cc84ac9f0116/d3a82f8f-da8d-483b-bf00-cc84ac9f0116-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/d3a82f8f-da8d-483b-bf00-cc84ac9f0116/d3a82f8f-da8d-483b-bf00-cc84ac9f0116-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/8ab98db2-5dec-452a-a0fe-a2d77e58893b/8ab98db2-5dec-452a-a0fe-a2d77e58893b-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/8ab98db2-5dec-452a-a0fe-a2d77e58893b/8ab98db2-5dec-452a-a0fe-a2d77e58893b-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/0937f493-9fac-4567-b9a0-fa19d2cb5d42/0937f493-9fac-4567-b9a0-fa19d2cb5d42-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/0937f493-9fac-4567-b9a0-fa19d2cb5d42/0937f493-9fac-4567-b9a0-fa19d2cb5d42-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/2264a279-b73b-4379-aeb5-bb971b4d4c63/2264a279-b73b-4379-aeb5-bb971b4d4c63-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/2264a279-b73b-4379-aeb5-bb971b4d4c63/2264a279-b73b-4379-aeb5-bb971b4d4c63-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/1b99a129-943a-46fd-b9fb-bc980b6cd96a/1b99a129-943a-46fd-b9fb-bc980b6cd96a-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/1b99a129-943a-46fd-b9fb-bc980b6cd96a/1b99a129-943a-46fd-b9fb-bc980b6cd96a-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/114674b5-9b40-4030-b678-a50e0f9d4c88/114674b5-9b40-4030-b678-a50e0f9d4c88-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/114674b5-9b40-4030-b678-a50e0f9d4c88/114674b5-9b40-4030-b678-a50e0f9d4c88-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/6ed66ac8-8a9a-4760-b997-2a90237809e1/6ed66ac8-8a9a-4760-b997-2a90237809e1-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/6ed66ac8-8a9a-4760-b997-2a90237809e1/6ed66ac8-8a9a-4760-b997-2a90237809e1-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/7de4a0b2-6df0-4c52-b63a-567e86615dbb/7de4a0b2-6df0-4c52-b63a-567e86615dbb-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/7de4a0b2-6df0-4c52-b63a-567e86615dbb/7de4a0b2-6df0-4c52-b63a-567e86615dbb-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/18154594-192f-4f61-b37b-4df2d0f89586/18154594-192f-4f61-b37b-4df2d0f89586-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/18154594-192f-4f61-b37b-4df2d0f89586/18154594-192f-4f61-b37b-4df2d0f89586-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/3aa21897-dbf3-4bcb-90f0-bd652fd7466d/3aa21897-dbf3-4bcb-90f0-bd652fd7466d-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/3aa21897-dbf3-4bcb-90f0-bd652fd7466d/3aa21897-dbf3-4bcb-90f0-bd652fd7466d-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/63a63a94-0aaf-4296-8ece-d05b9278416e/63a63a94-0aaf-4296-8ece-d05b9278416e-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/63a63a94-0aaf-4296-8ece-d05b9278416e/63a63a94-0aaf-4296-8ece-d05b9278416e-source.jpg?width=640&height=480&format=jpg"
+     }
+    },
+    {
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/49b42cd5-612e-4896-86c0-d09b882e55ef/49b42cd5-612e-4896-86c0-d09b882e55ef-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/49b42cd5-612e-4896-86c0-d09b882e55ef/49b42cd5-612e-4896-86c0-d09b882e55ef-source.jpg?width=640&height=480&format=jpg"
+     }
+    }
+   ],
+   "url": "https://www.xe.gr/property/d/poliseis-katoikion/207ddc9c-ac94-4c1a-80ef-9c951ab237e7/melissia-orio-vrilhssiwn-128000-37",
+   "unique_group_url": null,
+   "show_formatted_owner_logo": null,
+   "tile_details": [
+    {
+     "icon": "icon-bedroom",
+     "value": "1",
+     "suffix": "υ/δ"
+    },
+    {
+     "icon": "icon-bathroom",
+     "value": "1",
+     "suffix": "μπ."
+    },
+    {
+     "icon": "icon-house-construction",
+     "value": "1982"
+    }
+   ],
+   "publication_text_html": "<p>Πρόκειται για όμορφο, πλήρως ανακαινισμένο στο τέλος του 2025 διαμέρισμα, συνολικής επιφάνειας 37 τ.μ.</p><p> και αποκλειστική χρήση ταράτσας επιφάνειας 85 τμ , στο ρετιρέ διώροφου κτιρίου κατασκευής 1981..</p><p>Αποτελείται από μεγάλο ενιαίο χώρο καθιστικό/ κουζίνα , μικρό δωμάτιο και μπάνιο.</p><p>Διαθέτει καινούριες ηλεκτρικές/ υδραυλικές εγκαταστάσεις, καινούρια θερμομονωτικά κουφώματα και πόρτα ασφαλείας.</p><p>Βρίσκεται σε πολύ καλό και ήσυχο σημείο των Μελισσίων με άνεση στη στάθμευση μόνο 5 λεπτά με τα πόδια από το κέντρο και τα μαγαζιά.</p><p>Αποτελεί και εξαιρετική επιλογή για επένδυση. Μεσίτες αποκλείονται..</p>",
+   "realtor_profile_url": null,
+   "realtor_profile_hidden": false,
+   "video": false,
+   "virtual_tour": false,
+   "owner_email_visible": true,
+   "_area": {
+    "label": "Χαλάνδρι",
+    "name": "Χαλάνδρι",
+    "city": "Χαλάνδρι",
+    "crm_location_id": null,
+    "region_id": null,
+    "county_id": null,
+    "city_id": null,
+    "district_id": null
+   }
+  },
+  "detail": {
+   "id": "207ddc9c-ac94-4c1a-80ef-9c951ab237e7",
+   "www_id": "207ddc9c-ac94-4c1a-80ef-9c951ab237e7",
+   "item_type": "residence",
+   "type": "APARTMENT",
+   "transaction_type": "SALE",
+   "address": "Μελίσσια (Όριο Βριλησσίων)",
+   "geo_lat": 38.0472699,
+   "geo_lng": 23.8350202,
+   "geo_is_address_hidden": false,
+   "ad_group_id": null,
+   "levels": [
+    "2ος"
+   ],
+   "bedrooms": 1,
+   "bathrooms": 1,
+   "construction_year": 1982,
+   "display_golden_border": false,
+   "promoted": false,
+   "owner_logo": null,
+   "price_per_unit_area": 3459.46,
+   "company_title": null,
+   "is_commercial": false,
+   "sponsored": false,
+   "customer_ref_id": null,
+   "owner_address": null,
+   "profile_description": null,
+   "is_phone_hidden": false,
+   "title": "Διαμέρισμα 37 τ.μ.",
+   "price": "128.000 €",
+   "headline_price": "128.000 €",
+   "address_separated": [
+    "Μελίσσια",
+    "Όριο Βριλησσίων"
+   ],
+   "price_with_abbreviation": "128k €",
+   "price_per_square_meter": "3.459 €/τ.μ.",
+   "edit_ad_url": null,
+   "size_with_square_meter": "37 τ.μ.",
+   "date": "πριν από 1 ημέρα",
+   "extra_seo_info": "Πώληση κατοικίας",
+   "details_modal_meta_title": "Πώληση κατοικίας - Διαμέρισμα, 37 τ.μ., Μελίσσια, 128.000 €",
+   "details_modal_title": "Πώληση κατοικίας, 37 τ.μ., Μελίσσια, 128.000 €",
+   "image_alt": "Πώληση κατοικίας Μελίσσια (Όριο Βριλησσίων) Διαμέρισμα 37 τ.μ. ανακαινισμένο",
+   "image_gallery": [
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/91c18c2b-e461-4846-8be5-d9e580d92497/91c18c2b-e461-4846-8be5-d9e580d92497-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/91c18c2b-e461-4846-8be5-d9e580d92497/91c18c2b-e461-4846-8be5-d9e580d92497-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/91c18c2b-e461-4846-8be5-d9e580d92497/91c18c2b-e461-4846-8be5-d9e580d92497-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/91c18c2b-e461-4846-8be5-d9e580d92497/91c18c2b-e461-4846-8be5-d9e580d92497-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/91c18c2b-e461-4846-8be5-d9e580d92497/91c18c2b-e461-4846-8be5-d9e580d92497-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/91c18c2b-e461-4846-8be5-d9e580d92497/91c18c2b-e461-4846-8be5-d9e580d92497-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/91c18c2b-e461-4846-8be5-d9e580d92497/91c18c2b-e461-4846-8be5-d9e580d92497-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/91c18c2b-e461-4846-8be5-d9e580d92497/91c18c2b-e461-4846-8be5-d9e580d92497-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/0edda7ef-3b06-4188-ac3a-b3d84fb4f218/0edda7ef-3b06-4188-ac3a-b3d84fb4f218-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/0edda7ef-3b06-4188-ac3a-b3d84fb4f218/0edda7ef-3b06-4188-ac3a-b3d84fb4f218-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/0edda7ef-3b06-4188-ac3a-b3d84fb4f218/0edda7ef-3b06-4188-ac3a-b3d84fb4f218-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/0edda7ef-3b06-4188-ac3a-b3d84fb4f218/0edda7ef-3b06-4188-ac3a-b3d84fb4f218-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/0edda7ef-3b06-4188-ac3a-b3d84fb4f218/0edda7ef-3b06-4188-ac3a-b3d84fb4f218-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/0edda7ef-3b06-4188-ac3a-b3d84fb4f218/0edda7ef-3b06-4188-ac3a-b3d84fb4f218-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/0edda7ef-3b06-4188-ac3a-b3d84fb4f218/0edda7ef-3b06-4188-ac3a-b3d84fb4f218-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/0edda7ef-3b06-4188-ac3a-b3d84fb4f218/0edda7ef-3b06-4188-ac3a-b3d84fb4f218-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/db3d666c-3cd0-4686-bbda-fc57b68bfb7e/db3d666c-3cd0-4686-bbda-fc57b68bfb7e-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/db3d666c-3cd0-4686-bbda-fc57b68bfb7e/db3d666c-3cd0-4686-bbda-fc57b68bfb7e-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/db3d666c-3cd0-4686-bbda-fc57b68bfb7e/db3d666c-3cd0-4686-bbda-fc57b68bfb7e-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/db3d666c-3cd0-4686-bbda-fc57b68bfb7e/db3d666c-3cd0-4686-bbda-fc57b68bfb7e-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/db3d666c-3cd0-4686-bbda-fc57b68bfb7e/db3d666c-3cd0-4686-bbda-fc57b68bfb7e-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/db3d666c-3cd0-4686-bbda-fc57b68bfb7e/db3d666c-3cd0-4686-bbda-fc57b68bfb7e-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/db3d666c-3cd0-4686-bbda-fc57b68bfb7e/db3d666c-3cd0-4686-bbda-fc57b68bfb7e-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/db3d666c-3cd0-4686-bbda-fc57b68bfb7e/db3d666c-3cd0-4686-bbda-fc57b68bfb7e-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/1fc991ce-0d62-4435-aac5-b325ede73e6e/1fc991ce-0d62-4435-aac5-b325ede73e6e-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/1fc991ce-0d62-4435-aac5-b325ede73e6e/1fc991ce-0d62-4435-aac5-b325ede73e6e-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/1fc991ce-0d62-4435-aac5-b325ede73e6e/1fc991ce-0d62-4435-aac5-b325ede73e6e-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/1fc991ce-0d62-4435-aac5-b325ede73e6e/1fc991ce-0d62-4435-aac5-b325ede73e6e-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/1fc991ce-0d62-4435-aac5-b325ede73e6e/1fc991ce-0d62-4435-aac5-b325ede73e6e-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/1fc991ce-0d62-4435-aac5-b325ede73e6e/1fc991ce-0d62-4435-aac5-b325ede73e6e-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/1fc991ce-0d62-4435-aac5-b325ede73e6e/1fc991ce-0d62-4435-aac5-b325ede73e6e-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/1fc991ce-0d62-4435-aac5-b325ede73e6e/1fc991ce-0d62-4435-aac5-b325ede73e6e-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/f9109434-ae25-49ba-8020-4890953c420f/f9109434-ae25-49ba-8020-4890953c420f-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/f9109434-ae25-49ba-8020-4890953c420f/f9109434-ae25-49ba-8020-4890953c420f-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/f9109434-ae25-49ba-8020-4890953c420f/f9109434-ae25-49ba-8020-4890953c420f-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/f9109434-ae25-49ba-8020-4890953c420f/f9109434-ae25-49ba-8020-4890953c420f-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/f9109434-ae25-49ba-8020-4890953c420f/f9109434-ae25-49ba-8020-4890953c420f-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/f9109434-ae25-49ba-8020-4890953c420f/f9109434-ae25-49ba-8020-4890953c420f-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/f9109434-ae25-49ba-8020-4890953c420f/f9109434-ae25-49ba-8020-4890953c420f-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/f9109434-ae25-49ba-8020-4890953c420f/f9109434-ae25-49ba-8020-4890953c420f-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/f38d5ca0-c966-4b35-85de-1c9740772416/f38d5ca0-c966-4b35-85de-1c9740772416-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/f38d5ca0-c966-4b35-85de-1c9740772416/f38d5ca0-c966-4b35-85de-1c9740772416-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/f38d5ca0-c966-4b35-85de-1c9740772416/f38d5ca0-c966-4b35-85de-1c9740772416-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/f38d5ca0-c966-4b35-85de-1c9740772416/f38d5ca0-c966-4b35-85de-1c9740772416-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/f38d5ca0-c966-4b35-85de-1c9740772416/f38d5ca0-c966-4b35-85de-1c9740772416-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/f38d5ca0-c966-4b35-85de-1c9740772416/f38d5ca0-c966-4b35-85de-1c9740772416-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/f38d5ca0-c966-4b35-85de-1c9740772416/f38d5ca0-c966-4b35-85de-1c9740772416-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/f38d5ca0-c966-4b35-85de-1c9740772416/f38d5ca0-c966-4b35-85de-1c9740772416-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/648d682a-fae0-4b53-821f-e7eda3e673c6/648d682a-fae0-4b53-821f-e7eda3e673c6-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/648d682a-fae0-4b53-821f-e7eda3e673c6/648d682a-fae0-4b53-821f-e7eda3e673c6-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/648d682a-fae0-4b53-821f-e7eda3e673c6/648d682a-fae0-4b53-821f-e7eda3e673c6-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/648d682a-fae0-4b53-821f-e7eda3e673c6/648d682a-fae0-4b53-821f-e7eda3e673c6-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/648d682a-fae0-4b53-821f-e7eda3e673c6/648d682a-fae0-4b53-821f-e7eda3e673c6-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/648d682a-fae0-4b53-821f-e7eda3e673c6/648d682a-fae0-4b53-821f-e7eda3e673c6-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/648d682a-fae0-4b53-821f-e7eda3e673c6/648d682a-fae0-4b53-821f-e7eda3e673c6-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/648d682a-fae0-4b53-821f-e7eda3e673c6/648d682a-fae0-4b53-821f-e7eda3e673c6-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/b78947b6-44ae-4086-9f47-c0813f26930d/b78947b6-44ae-4086-9f47-c0813f26930d-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/b78947b6-44ae-4086-9f47-c0813f26930d/b78947b6-44ae-4086-9f47-c0813f26930d-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/b78947b6-44ae-4086-9f47-c0813f26930d/b78947b6-44ae-4086-9f47-c0813f26930d-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/b78947b6-44ae-4086-9f47-c0813f26930d/b78947b6-44ae-4086-9f47-c0813f26930d-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/b78947b6-44ae-4086-9f47-c0813f26930d/b78947b6-44ae-4086-9f47-c0813f26930d-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/b78947b6-44ae-4086-9f47-c0813f26930d/b78947b6-44ae-4086-9f47-c0813f26930d-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/b78947b6-44ae-4086-9f47-c0813f26930d/b78947b6-44ae-4086-9f47-c0813f26930d-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/b78947b6-44ae-4086-9f47-c0813f26930d/b78947b6-44ae-4086-9f47-c0813f26930d-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/f2531621-07d4-4e7a-b028-b5c2cdbb026a/f2531621-07d4-4e7a-b028-b5c2cdbb026a-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/f2531621-07d4-4e7a-b028-b5c2cdbb026a/f2531621-07d4-4e7a-b028-b5c2cdbb026a-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/f2531621-07d4-4e7a-b028-b5c2cdbb026a/f2531621-07d4-4e7a-b028-b5c2cdbb026a-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/f2531621-07d4-4e7a-b028-b5c2cdbb026a/f2531621-07d4-4e7a-b028-b5c2cdbb026a-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/f2531621-07d4-4e7a-b028-b5c2cdbb026a/f2531621-07d4-4e7a-b028-b5c2cdbb026a-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/f2531621-07d4-4e7a-b028-b5c2cdbb026a/f2531621-07d4-4e7a-b028-b5c2cdbb026a-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/f2531621-07d4-4e7a-b028-b5c2cdbb026a/f2531621-07d4-4e7a-b028-b5c2cdbb026a-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/f2531621-07d4-4e7a-b028-b5c2cdbb026a/f2531621-07d4-4e7a-b028-b5c2cdbb026a-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/e3bb5f67-8a47-407e-b486-c32f36b986c0/e3bb5f67-8a47-407e-b486-c32f36b986c0-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/e3bb5f67-8a47-407e-b486-c32f36b986c0/e3bb5f67-8a47-407e-b486-c32f36b986c0-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/e3bb5f67-8a47-407e-b486-c32f36b986c0/e3bb5f67-8a47-407e-b486-c32f36b986c0-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/e3bb5f67-8a47-407e-b486-c32f36b986c0/e3bb5f67-8a47-407e-b486-c32f36b986c0-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/e3bb5f67-8a47-407e-b486-c32f36b986c0/e3bb5f67-8a47-407e-b486-c32f36b986c0-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/e3bb5f67-8a47-407e-b486-c32f36b986c0/e3bb5f67-8a47-407e-b486-c32f36b986c0-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/e3bb5f67-8a47-407e-b486-c32f36b986c0/e3bb5f67-8a47-407e-b486-c32f36b986c0-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/e3bb5f67-8a47-407e-b486-c32f36b986c0/e3bb5f67-8a47-407e-b486-c32f36b986c0-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/71abcac1-3528-413e-8988-798b209756d3/71abcac1-3528-413e-8988-798b209756d3-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/71abcac1-3528-413e-8988-798b209756d3/71abcac1-3528-413e-8988-798b209756d3-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/71abcac1-3528-413e-8988-798b209756d3/71abcac1-3528-413e-8988-798b209756d3-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/71abcac1-3528-413e-8988-798b209756d3/71abcac1-3528-413e-8988-798b209756d3-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/71abcac1-3528-413e-8988-798b209756d3/71abcac1-3528-413e-8988-798b209756d3-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/71abcac1-3528-413e-8988-798b209756d3/71abcac1-3528-413e-8988-798b209756d3-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/71abcac1-3528-413e-8988-798b209756d3/71abcac1-3528-413e-8988-798b209756d3-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/71abcac1-3528-413e-8988-798b209756d3/71abcac1-3528-413e-8988-798b209756d3-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/d3a82f8f-da8d-483b-bf00-cc84ac9f0116/d3a82f8f-da8d-483b-bf00-cc84ac9f0116-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/d3a82f8f-da8d-483b-bf00-cc84ac9f0116/d3a82f8f-da8d-483b-bf00-cc84ac9f0116-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/d3a82f8f-da8d-483b-bf00-cc84ac9f0116/d3a82f8f-da8d-483b-bf00-cc84ac9f0116-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/d3a82f8f-da8d-483b-bf00-cc84ac9f0116/d3a82f8f-da8d-483b-bf00-cc84ac9f0116-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/d3a82f8f-da8d-483b-bf00-cc84ac9f0116/d3a82f8f-da8d-483b-bf00-cc84ac9f0116-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/d3a82f8f-da8d-483b-bf00-cc84ac9f0116/d3a82f8f-da8d-483b-bf00-cc84ac9f0116-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/d3a82f8f-da8d-483b-bf00-cc84ac9f0116/d3a82f8f-da8d-483b-bf00-cc84ac9f0116-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/d3a82f8f-da8d-483b-bf00-cc84ac9f0116/d3a82f8f-da8d-483b-bf00-cc84ac9f0116-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/8ab98db2-5dec-452a-a0fe-a2d77e58893b/8ab98db2-5dec-452a-a0fe-a2d77e58893b-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/8ab98db2-5dec-452a-a0fe-a2d77e58893b/8ab98db2-5dec-452a-a0fe-a2d77e58893b-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/8ab98db2-5dec-452a-a0fe-a2d77e58893b/8ab98db2-5dec-452a-a0fe-a2d77e58893b-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/8ab98db2-5dec-452a-a0fe-a2d77e58893b/8ab98db2-5dec-452a-a0fe-a2d77e58893b-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/8ab98db2-5dec-452a-a0fe-a2d77e58893b/8ab98db2-5dec-452a-a0fe-a2d77e58893b-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/8ab98db2-5dec-452a-a0fe-a2d77e58893b/8ab98db2-5dec-452a-a0fe-a2d77e58893b-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/8ab98db2-5dec-452a-a0fe-a2d77e58893b/8ab98db2-5dec-452a-a0fe-a2d77e58893b-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/8ab98db2-5dec-452a-a0fe-a2d77e58893b/8ab98db2-5dec-452a-a0fe-a2d77e58893b-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/0937f493-9fac-4567-b9a0-fa19d2cb5d42/0937f493-9fac-4567-b9a0-fa19d2cb5d42-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/0937f493-9fac-4567-b9a0-fa19d2cb5d42/0937f493-9fac-4567-b9a0-fa19d2cb5d42-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/0937f493-9fac-4567-b9a0-fa19d2cb5d42/0937f493-9fac-4567-b9a0-fa19d2cb5d42-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/0937f493-9fac-4567-b9a0-fa19d2cb5d42/0937f493-9fac-4567-b9a0-fa19d2cb5d42-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/0937f493-9fac-4567-b9a0-fa19d2cb5d42/0937f493-9fac-4567-b9a0-fa19d2cb5d42-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/0937f493-9fac-4567-b9a0-fa19d2cb5d42/0937f493-9fac-4567-b9a0-fa19d2cb5d42-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/0937f493-9fac-4567-b9a0-fa19d2cb5d42/0937f493-9fac-4567-b9a0-fa19d2cb5d42-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/0937f493-9fac-4567-b9a0-fa19d2cb5d42/0937f493-9fac-4567-b9a0-fa19d2cb5d42-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/2264a279-b73b-4379-aeb5-bb971b4d4c63/2264a279-b73b-4379-aeb5-bb971b4d4c63-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/2264a279-b73b-4379-aeb5-bb971b4d4c63/2264a279-b73b-4379-aeb5-bb971b4d4c63-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/2264a279-b73b-4379-aeb5-bb971b4d4c63/2264a279-b73b-4379-aeb5-bb971b4d4c63-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/2264a279-b73b-4379-aeb5-bb971b4d4c63/2264a279-b73b-4379-aeb5-bb971b4d4c63-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/2264a279-b73b-4379-aeb5-bb971b4d4c63/2264a279-b73b-4379-aeb5-bb971b4d4c63-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/2264a279-b73b-4379-aeb5-bb971b4d4c63/2264a279-b73b-4379-aeb5-bb971b4d4c63-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/2264a279-b73b-4379-aeb5-bb971b4d4c63/2264a279-b73b-4379-aeb5-bb971b4d4c63-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/2264a279-b73b-4379-aeb5-bb971b4d4c63/2264a279-b73b-4379-aeb5-bb971b4d4c63-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/1b99a129-943a-46fd-b9fb-bc980b6cd96a/1b99a129-943a-46fd-b9fb-bc980b6cd96a-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/1b99a129-943a-46fd-b9fb-bc980b6cd96a/1b99a129-943a-46fd-b9fb-bc980b6cd96a-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/1b99a129-943a-46fd-b9fb-bc980b6cd96a/1b99a129-943a-46fd-b9fb-bc980b6cd96a-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/1b99a129-943a-46fd-b9fb-bc980b6cd96a/1b99a129-943a-46fd-b9fb-bc980b6cd96a-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/1b99a129-943a-46fd-b9fb-bc980b6cd96a/1b99a129-943a-46fd-b9fb-bc980b6cd96a-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/1b99a129-943a-46fd-b9fb-bc980b6cd96a/1b99a129-943a-46fd-b9fb-bc980b6cd96a-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/1b99a129-943a-46fd-b9fb-bc980b6cd96a/1b99a129-943a-46fd-b9fb-bc980b6cd96a-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/1b99a129-943a-46fd-b9fb-bc980b6cd96a/1b99a129-943a-46fd-b9fb-bc980b6cd96a-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/114674b5-9b40-4030-b678-a50e0f9d4c88/114674b5-9b40-4030-b678-a50e0f9d4c88-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/114674b5-9b40-4030-b678-a50e0f9d4c88/114674b5-9b40-4030-b678-a50e0f9d4c88-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/114674b5-9b40-4030-b678-a50e0f9d4c88/114674b5-9b40-4030-b678-a50e0f9d4c88-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/114674b5-9b40-4030-b678-a50e0f9d4c88/114674b5-9b40-4030-b678-a50e0f9d4c88-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/114674b5-9b40-4030-b678-a50e0f9d4c88/114674b5-9b40-4030-b678-a50e0f9d4c88-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/114674b5-9b40-4030-b678-a50e0f9d4c88/114674b5-9b40-4030-b678-a50e0f9d4c88-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/114674b5-9b40-4030-b678-a50e0f9d4c88/114674b5-9b40-4030-b678-a50e0f9d4c88-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/114674b5-9b40-4030-b678-a50e0f9d4c88/114674b5-9b40-4030-b678-a50e0f9d4c88-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/6ed66ac8-8a9a-4760-b997-2a90237809e1/6ed66ac8-8a9a-4760-b997-2a90237809e1-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/6ed66ac8-8a9a-4760-b997-2a90237809e1/6ed66ac8-8a9a-4760-b997-2a90237809e1-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/6ed66ac8-8a9a-4760-b997-2a90237809e1/6ed66ac8-8a9a-4760-b997-2a90237809e1-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/6ed66ac8-8a9a-4760-b997-2a90237809e1/6ed66ac8-8a9a-4760-b997-2a90237809e1-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/6ed66ac8-8a9a-4760-b997-2a90237809e1/6ed66ac8-8a9a-4760-b997-2a90237809e1-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/6ed66ac8-8a9a-4760-b997-2a90237809e1/6ed66ac8-8a9a-4760-b997-2a90237809e1-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/6ed66ac8-8a9a-4760-b997-2a90237809e1/6ed66ac8-8a9a-4760-b997-2a90237809e1-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/6ed66ac8-8a9a-4760-b997-2a90237809e1/6ed66ac8-8a9a-4760-b997-2a90237809e1-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/7de4a0b2-6df0-4c52-b63a-567e86615dbb/7de4a0b2-6df0-4c52-b63a-567e86615dbb-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/7de4a0b2-6df0-4c52-b63a-567e86615dbb/7de4a0b2-6df0-4c52-b63a-567e86615dbb-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/7de4a0b2-6df0-4c52-b63a-567e86615dbb/7de4a0b2-6df0-4c52-b63a-567e86615dbb-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/7de4a0b2-6df0-4c52-b63a-567e86615dbb/7de4a0b2-6df0-4c52-b63a-567e86615dbb-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/7de4a0b2-6df0-4c52-b63a-567e86615dbb/7de4a0b2-6df0-4c52-b63a-567e86615dbb-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/7de4a0b2-6df0-4c52-b63a-567e86615dbb/7de4a0b2-6df0-4c52-b63a-567e86615dbb-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/7de4a0b2-6df0-4c52-b63a-567e86615dbb/7de4a0b2-6df0-4c52-b63a-567e86615dbb-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/7de4a0b2-6df0-4c52-b63a-567e86615dbb/7de4a0b2-6df0-4c52-b63a-567e86615dbb-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/18154594-192f-4f61-b37b-4df2d0f89586/18154594-192f-4f61-b37b-4df2d0f89586-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/18154594-192f-4f61-b37b-4df2d0f89586/18154594-192f-4f61-b37b-4df2d0f89586-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/18154594-192f-4f61-b37b-4df2d0f89586/18154594-192f-4f61-b37b-4df2d0f89586-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/18154594-192f-4f61-b37b-4df2d0f89586/18154594-192f-4f61-b37b-4df2d0f89586-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/18154594-192f-4f61-b37b-4df2d0f89586/18154594-192f-4f61-b37b-4df2d0f89586-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/18154594-192f-4f61-b37b-4df2d0f89586/18154594-192f-4f61-b37b-4df2d0f89586-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/18154594-192f-4f61-b37b-4df2d0f89586/18154594-192f-4f61-b37b-4df2d0f89586-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/18154594-192f-4f61-b37b-4df2d0f89586/18154594-192f-4f61-b37b-4df2d0f89586-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/3aa21897-dbf3-4bcb-90f0-bd652fd7466d/3aa21897-dbf3-4bcb-90f0-bd652fd7466d-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/3aa21897-dbf3-4bcb-90f0-bd652fd7466d/3aa21897-dbf3-4bcb-90f0-bd652fd7466d-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/3aa21897-dbf3-4bcb-90f0-bd652fd7466d/3aa21897-dbf3-4bcb-90f0-bd652fd7466d-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/3aa21897-dbf3-4bcb-90f0-bd652fd7466d/3aa21897-dbf3-4bcb-90f0-bd652fd7466d-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/3aa21897-dbf3-4bcb-90f0-bd652fd7466d/3aa21897-dbf3-4bcb-90f0-bd652fd7466d-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/3aa21897-dbf3-4bcb-90f0-bd652fd7466d/3aa21897-dbf3-4bcb-90f0-bd652fd7466d-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/3aa21897-dbf3-4bcb-90f0-bd652fd7466d/3aa21897-dbf3-4bcb-90f0-bd652fd7466d-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/3aa21897-dbf3-4bcb-90f0-bd652fd7466d/3aa21897-dbf3-4bcb-90f0-bd652fd7466d-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/63a63a94-0aaf-4296-8ece-d05b9278416e/63a63a94-0aaf-4296-8ece-d05b9278416e-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/63a63a94-0aaf-4296-8ece-d05b9278416e/63a63a94-0aaf-4296-8ece-d05b9278416e-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/63a63a94-0aaf-4296-8ece-d05b9278416e/63a63a94-0aaf-4296-8ece-d05b9278416e-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/63a63a94-0aaf-4296-8ece-d05b9278416e/63a63a94-0aaf-4296-8ece-d05b9278416e-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/63a63a94-0aaf-4296-8ece-d05b9278416e/63a63a94-0aaf-4296-8ece-d05b9278416e-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/63a63a94-0aaf-4296-8ece-d05b9278416e/63a63a94-0aaf-4296-8ece-d05b9278416e-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/63a63a94-0aaf-4296-8ece-d05b9278416e/63a63a94-0aaf-4296-8ece-d05b9278416e-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/63a63a94-0aaf-4296-8ece-d05b9278416e/63a63a94-0aaf-4296-8ece-d05b9278416e-source.jpg?width=320&height=240&format=jpg"
+     }
+    },
+    {
+     "fullscreen": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/49b42cd5-612e-4896-86c0-d09b882e55ef/49b42cd5-612e-4896-86c0-d09b882e55ef-source.jpg?width=1600&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/49b42cd5-612e-4896-86c0-d09b882e55ef/49b42cd5-612e-4896-86c0-d09b882e55ef-source.jpg?width=1600&format=jpg"
+     },
+     "big": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/49b42cd5-612e-4896-86c0-d09b882e55ef/49b42cd5-612e-4896-86c0-d09b882e55ef-source.jpg?width=1000&height=750&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/49b42cd5-612e-4896-86c0-d09b882e55ef/49b42cd5-612e-4896-86c0-d09b882e55ef-source.jpg?width=1000&height=750&format=jpg"
+     },
+     "medium": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/49b42cd5-612e-4896-86c0-d09b882e55ef/49b42cd5-612e-4896-86c0-d09b882e55ef-source.jpg?width=640&height=480&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/49b42cd5-612e-4896-86c0-d09b882e55ef/49b42cd5-612e-4896-86c0-d09b882e55ef-source.jpg?width=640&height=480&format=jpg"
+     },
+     "small": {
+      "webp": "https://blob.cdn.xe.gr/live/2026/01/31/49b42cd5-612e-4896-86c0-d09b882e55ef/49b42cd5-612e-4896-86c0-d09b882e55ef-source.jpg?width=320&height=240&format=webp",
+      "jpeg": "https://blob.cdn.xe.gr/live/2026/01/31/49b42cd5-612e-4896-86c0-d09b882e55ef/49b42cd5-612e-4896-86c0-d09b882e55ef-source.jpg?width=320&height=240&format=jpg"
+     }
+    }
+   ],
+   "url": "https://www.xe.gr/property/d/poliseis-katoikion/207ddc9c-ac94-4c1a-80ef-9c951ab237e7/melissia-orio-vrilhssiwn-128000-37",
+   "type_title": "Διαμέρισμα",
+   "ad_meta_title": "Διαμέρισμα προς πώληση 37 τ.μ. Μελίσσια (Όριο Βριλησσίων) (Ιδιώτης)",
+   "ad_meta_description": "Ανακάλυψε κατοικία 37 τ.μ. προς πώληση σε Μελίσσια (Όριο Βριλησσίων). Όλα τα διαθέσιμα ακίνητα της αγοράς, χωρίς διπλές αγγελίες & προβολή σε χάρτη, μόνο στη Χρυσή Ευκαιρία!",
+   "video_gallery": [],
+   "virtual_tour_gallery": [],
+   "creation_date": "31 Ιανουαρίου 2026",
+   "publication_start_date": "8 Οκτωβρίου 2026",
+   "hide_address_radius": null,
+   "show_formatted_address_for_default_locale": "Πάρου 26, Μελίσσια 151 27, Ελλάδα",
+   "show_publication_text": "Πρόκειται για όμορφο, πλήρως ανακαινισμένο στο τέλος του 2025 διαμέρισμα, συνολικής επιφάνειας 37 τ.μ. και αποκλειστική χρήση ταράτσας επιφάνειας 85 τμ , στο ρετιρέ διώροφου κτιρίου κατασκευής 1981..Αποτελείται από μεγάλο ενιαίο χώρο καθιστικό/ κουζίνα , μικρό δωμάτιο και μπάνιο.Διαθέτει καινούριες ηλεκτρικές/ υδραυλικές εγκαταστάσεις, καινούρια θερμομονωτικά κουφώματα και πόρτα ασφαλείας.Βρίσκεται σε πολύ καλό και ήσυχο σημείο των Μελισσίων με άνεση στη στάθμευση μόνο 5 λεπτά με τα πόδια από το κέντρο και τα μαγαζιά.Αποτελεί και εξαιρετική επιλογή για επένδυση. Μεσίτες αποκλείονται..",
+   "show_publication_text_html": "<p>Πρόκειται για όμορφο, πλήρως ανακαινισμένο στο τέλος του 2025 διαμέρισμα, συνολικής επιφάνειας 37 τ.μ.</p><p> και αποκλειστική χρήση ταράτσας επιφάνειας 85 τμ , στο ρετιρέ διώροφου κτιρίου κατασκευής 1981..</p><p>Αποτελείται από μεγάλο ενιαίο χώρο καθιστικό/ κουζίνα , μικρό δωμάτιο και μπάνιο.</p><p>Διαθέτει καινούριες ηλεκτρικές/ υδραυλικές εγκαταστάσεις, καινούρια θερμομονωτικά κουφώματα και πόρτα ασφαλείας.</p><p>Βρίσκεται σε πολύ καλό και ήσυχο σημείο των Μελισσίων με άνεση στη στάθμευση μόνο 5 λεπτά με τα πόδια από το κέντρο και τα μαγαζιά.</p><p>Αποτελεί και εξαιρετική επιλογή για επένδυση. Μεσίτες αποκλείονται..</p>",
+   "show_publication_text_teaser": "<p>Πρόκειται για όμορφο, πλήρως ανακαινισμένο στο τέλος του 2025 διαμέρισμα, συνολικής επιφάνειας 37 τ.μ.</p><p> και αποκλειστική χρήση ταράτσας επιφάνειας 85 τμ , στο ρετιρέ διώροφου κτιρίου κατασκευής 1981..</p><p>Αποτελείται από μεγάλο ενιαίο χώρο καθιστικό/</p>",
+   "characteristics_list": [
+    {
+     "id": "bedrooms",
+     "text": "Υπνοδωμάτια",
+     "icon": "icon-bedroom",
+     "value": "1",
+     "category": "basic"
+    },
+    {
+     "id": "unit_floor",
+     "text": "Όροφος",
+     "icon": "icon-levels",
+     "value": "2ος",
+     "category": "basic"
+    },
+    {
+     "id": "bathrooms",
+     "text": "Μπάνια",
+     "icon": "icon-bathroom",
+     "value": "1",
+     "category": "basic"
+    },
+    {
+     "id": "unit_wc",
+     "text": "WC",
+     "icon": "icon-water-closet",
+     "value": "1",
+     "category": "basic"
+    },
+    {
+     "id": "construction_year",
+     "text": "Έτος κατασκευής",
+     "icon": "icon-house-construction",
+     "value": "1982",
+     "category": "basic"
+    },
+    {
+     "id": "condition",
+     "text": "Κατάσταση",
+     "icon": "icon-house-condition",
+     "value": "Ανακαινισμένο",
+     "hideLabel": true,
+     "category": "basic"
+    },
+    {
+     "id": "renovation_year",
+     "text": "Έτος ανακαίνισης",
+     "icon": "icon-renovation-date",
+     "value": "2025",
+     "category": "basic"
+    },
+    {
+     "id": "energy_class",
+     "text": "Ενεργειακή κλάση",
+     "icon": "icon-energy-class",
+     "value": "Ζ",
+     "category": "basic"
+    },
+    {
+     "id": "apartment_type",
+     "text": "Τύπος διαμερίσματος",
+     "icon": "icon-property-type",
+     "value": "Ρετιρέ",
+     "hideLabel": true,
+     "category": "basic"
+    },
+    {
+     "id": "property_orientation",
+     "text": "Προσανατολισμός",
+     "icon": "icon-compass",
+     "value": "Διαμπερές",
+     "hideLabel": true,
+     "category": "basic"
+    },
+    {
+     "id": "main_heating_source",
+     "text": "Μέσο θέρμανσης",
+     "icon": "icon-heating",
+     "value": "Ηλεκτρικό ρεύμα",
+     "category": "heating_cooling"
+    },
+    {
+     "id": "available_from",
+     "text": "Διαθέσιμο από",
+     "icon": "icon-calendar",
+     "value": "1/2/2026",
+     "category": "basic"
+    },
+    {
+     "id": "view",
+     "text": "Θέα",
+     "icon": "icon-house-view",
+     "value": "Βουνό",
+     "category": "basic"
+    },
+    {
+     "id": "furnished",
+     "text": "Επιπλωμένο",
+     "icon": "icon-furnished",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "pets_allowed",
+     "text": "Επιτρέπονται κατοικίδια",
+     "icon": "icon-pets",
+     "value": false,
+     "category": "other"
+    },
+    {
+     "id": "suitable_for",
+     "text": "Κατάλληλο για",
+     "icon": "icon-suitable-for",
+     "value": "Επένδυση",
+     "category": "basic"
+    },
+    {
+     "id": "price_is_negotiable",
+     "text": "Τιμή συζητήσιμη",
+     "icon": "icon-house-offer",
+     "value": false,
+     "category": "basic"
+    },
+    {
+     "id": "sale_available_for_land_for_flats",
+     "text": "Διατίθεται και για αντιπαροχή",
+     "icon": "icon-coverage-coefficient",
+     "value": false,
+     "category": "basic"
+    },
+    {
+     "id": "air_conditioner",
+     "text": "Κλιματισμός",
+     "icon": "icon-aircondition",
+     "value": true,
+     "category": "heating_cooling"
+    },
+    {
+     "id": "solar_water_heater",
+     "text": "Ηλιακός θερμοσίφωνας",
+     "icon": "icon-sun",
+     "value": false,
+     "category": "heating_cooling"
+    },
+    {
+     "id": "garden",
+     "text": "Κήπος",
+     "icon": "icon-garden",
+     "value": false,
+     "category": "exterior"
+    },
+    {
+     "id": "storage_space",
+     "text": "Αποθήκη",
+     "icon": "icon-warehouse",
+     "value": true,
+     "category": "interior"
+    },
+    {
+     "id": "frames",
+     "text": "Κουφώματα",
+     "icon": "icon-frames",
+     "value": "Αλουμινίου",
+     "category": "interior"
+    },
+    {
+     "id": "glass_type",
+     "text": "Τζάμια",
+     "icon": "icon-glass",
+     "value": "Διπλά",
+     "category": "interior"
+    },
+    {
+     "id": "painted",
+     "text": "Βαμμένο",
+     "icon": "icon-paint-brush",
+     "value": true,
+     "category": "interior"
+    },
+    {
+     "id": "secure_door",
+     "text": "Πόρτα ασφαλείας",
+     "icon": "icon-security-door",
+     "value": true,
+     "category": "interior"
+    },
+    {
+     "id": "balconies",
+     "text": "Μπαλκόνια",
+     "icon": "icon-balcony",
+     "value": false,
+     "category": "exterior"
+    },
+    {
+     "id": "floor_type",
+     "text": "Δάπεδο",
+     "icon": "icon-floors",
+     "value": "Μάρμαρο",
+     "category": "interior"
+    },
+    {
+     "id": "alarm",
+     "text": "Συναγερμός",
+     "icon": "icon-alarm",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "attic",
+     "text": "Σοφίτα",
+     "icon": "icon-attic",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "playroom",
+     "text": "Playroom",
+     "icon": "icon-gaming",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "fireplace",
+     "text": "Τζάκι",
+     "icon": "icon-fireplace",
+     "value": false,
+     "category": "heating_cooling"
+    },
+    {
+     "id": "private_terrace",
+     "text": "Ιδιωτική ταράτσα",
+     "icon": "icon-terrace",
+     "value": true,
+     "category": "exterior"
+    },
+    {
+     "id": "internal_staircase",
+     "text": "Εσωτερική σκάλα",
+     "icon": "icon-stairs",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "semi_open_space",
+     "text": "Ημιυπαίθριοι χώροι",
+     "icon": "icon-glass-panel",
+     "value": false,
+     "category": "exterior"
+    },
+    {
+     "id": "insect_screens",
+     "text": "Σίτες",
+     "icon": "icon-window-screen",
+     "value": true,
+     "category": "exterior"
+    },
+    {
+     "id": "energy_fireplace",
+     "text": "Ενεργειακό τζάκι",
+     "icon": "icon-fireplace",
+     "value": false,
+     "category": "heating_cooling"
+    },
+    {
+     "id": "jacuzzi",
+     "text": "Τζακούζι",
+     "icon": "icon-jacuzzi",
+     "value": false,
+     "category": "exterior"
+    },
+    {
+     "id": "smoke_detection",
+     "text": "Ανίχνευση καπνού",
+     "icon": "icon-smoke-detector",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "fire_extinguisher",
+     "text": "Πυροσβεστήρες",
+     "icon": "icon-fire-sprinklers",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "fire_extinguishing_system",
+     "text": "Σύστημα πυρόσβεσης",
+     "icon": "icon-fire-sprinklers",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "security_cameras",
+     "text": "Κάμερες ασφαλείας",
+     "icon": "icon-security-camera",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "video_intercom",
+     "text": "Θυροτηλεόραση",
+     "icon": "icon-video",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "ventilation",
+     "text": "Εξαερισμός",
+     "icon": "icon-ventilation",
+     "value": false,
+     "category": "heating_cooling"
+    },
+    {
+     "id": "false_ceiling",
+     "text": "Ψευδοροφή",
+     "icon": "icon-ceiling-panels",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "structured_wiring",
+     "text": "Δομημένη καλωδίωση",
+     "icon": "icon-electric-wiring",
+     "value": false,
+     "category": "interior"
+    },
+    {
+     "id": "equipped",
+     "text": "Με εξοπλισμό",
+     "icon": "icon-gear",
+     "value": false,
+     "category": "other"
+    }
+   ],
+   "active_ads": "",
+   "professional_account_creation_date": null,
+   "show_professional_statistics": false,
+   "realtor_id": null,
+   "realtor_profile_company_description": "",
+   "show_formatted_owner_logo": null,
+   "owner_email_visible": true,
+   "loan_calculator_applicable": true,
+   "transaction_type_label": "Πώληση",
+   "auction_date": null
+  },
+  "ld": {
+   "@context": "https://schema.org/",
+   "@type": "RealEstateListing",
+   "name": "Πώληση κατοικίας, Διαμέρισμα 37 τ.μ., Μελίσσια",
+   "description": "Πρόκειται για όμορφο, πλήρως ανακαινισμένο στο τέλος του 2025 διαμέρισμα, συνολικής επιφάνειας 37 τ.μ. και αποκλειστική χρήση ταράτσας επιφάνειας 85 τμ , στο ρετιρέ διώροφου κτιρίου κατασκευής 1981..Αποτελείται από μεγάλο ενιαίο χώρο καθιστικό/ κουζίνα , μικρό δωμάτιο και μπάνιο.Διαθέτει καινούριες ηλεκτρικές/ υδραυλικές εγκαταστάσεις, καινούρια θερμομονωτικά κουφώματα και πόρτα ασφαλείας.Βρίσκεται σε πολύ καλό και ήσυχο σημείο των Μελισσίων με άνεση στη στάθμευση μόνο 5 λεπτά με τα πόδια από το κέντρο και τα μαγαζιά.Αποτελεί και εξαιρετική επιλογή για επένδυση. Μεσίτες αποκλείονται..",
+   "url": "https://www.xe.gr/property/d/poliseis-katoikion/207ddc9c-ac94-4c1a-80ef-9c951ab237e7/melissia-orio-vrilhssiwn-128000-37",
+   "image": [
+    "https://blob.cdn.xe.gr/live/2026/01/31/91c18c2b-e461-4846-8be5-d9e580d92497/91c18c2b-e461-4846-8be5-d9e580d92497-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/0edda7ef-3b06-4188-ac3a-b3d84fb4f218/0edda7ef-3b06-4188-ac3a-b3d84fb4f218-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/db3d666c-3cd0-4686-bbda-fc57b68bfb7e/db3d666c-3cd0-4686-bbda-fc57b68bfb7e-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/1fc991ce-0d62-4435-aac5-b325ede73e6e/1fc991ce-0d62-4435-aac5-b325ede73e6e-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/f9109434-ae25-49ba-8020-4890953c420f/f9109434-ae25-49ba-8020-4890953c420f-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/f38d5ca0-c966-4b35-85de-1c9740772416/f38d5ca0-c966-4b35-85de-1c9740772416-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/648d682a-fae0-4b53-821f-e7eda3e673c6/648d682a-fae0-4b53-821f-e7eda3e673c6-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60/5d2aca2d-8375-46a7-99b9-af9cc0dd2e60-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/b78947b6-44ae-4086-9f47-c0813f26930d/b78947b6-44ae-4086-9f47-c0813f26930d-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/f2531621-07d4-4e7a-b028-b5c2cdbb026a/f2531621-07d4-4e7a-b028-b5c2cdbb026a-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/e3bb5f67-8a47-407e-b486-c32f36b986c0/e3bb5f67-8a47-407e-b486-c32f36b986c0-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/71abcac1-3528-413e-8988-798b209756d3/71abcac1-3528-413e-8988-798b209756d3-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/d3a82f8f-da8d-483b-bf00-cc84ac9f0116/d3a82f8f-da8d-483b-bf00-cc84ac9f0116-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/8ab98db2-5dec-452a-a0fe-a2d77e58893b/8ab98db2-5dec-452a-a0fe-a2d77e58893b-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/0937f493-9fac-4567-b9a0-fa19d2cb5d42/0937f493-9fac-4567-b9a0-fa19d2cb5d42-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/2264a279-b73b-4379-aeb5-bb971b4d4c63/2264a279-b73b-4379-aeb5-bb971b4d4c63-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/1b99a129-943a-46fd-b9fb-bc980b6cd96a/1b99a129-943a-46fd-b9fb-bc980b6cd96a-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/114674b5-9b40-4030-b678-a50e0f9d4c88/114674b5-9b40-4030-b678-a50e0f9d4c88-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/6ed66ac8-8a9a-4760-b997-2a90237809e1/6ed66ac8-8a9a-4760-b997-2a90237809e1-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/7de4a0b2-6df0-4c52-b63a-567e86615dbb/7de4a0b2-6df0-4c52-b63a-567e86615dbb-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/18154594-192f-4f61-b37b-4df2d0f89586/18154594-192f-4f61-b37b-4df2d0f89586-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/3aa21897-dbf3-4bcb-90f0-bd652fd7466d/3aa21897-dbf3-4bcb-90f0-bd652fd7466d-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/63a63a94-0aaf-4296-8ece-d05b9278416e/63a63a94-0aaf-4296-8ece-d05b9278416e-source.jpg?width=640&height=480&format=jpg",
+    "https://blob.cdn.xe.gr/live/2026/01/31/49b42cd5-612e-4896-86c0-d09b882e55ef/49b42cd5-612e-4896-86c0-d09b882e55ef-source.jpg?width=640&height=480&format=jpg"
+   ],
+   "datePosted": "2026-09-15T16:49:17Z",
+   "mainEntity": {
+    "@type": "Apartment",
+    "name": "Πώληση κατοικίας, Διαμέρισμα 37 τ.μ., Μελίσσια",
+    "address": {
+     "@type": "PostalAddress",
+     "streetAddress": "Πάρου 26, Μελίσσια 151 27, Ελλάδα",
+     "addressRegion": "Περιφερειακή ενότητα Βορείου Τομέα Αθηνών",
+     "addressLocality": "Μελίσσια",
+     "addressCountry": "GR"
+    },
+    "floorSize": {
+     "@type": "QuantitativeValue",
+     "value": "37",
+     "unitCode": "MTK"
+    },
+    "numberOfRooms": {
+     "@type": "QuantitativeValue",
+     "value": 1
+    },
+    "numberOfBathroomsTotal": 1,
+    "yearBuilt": 1982,
+    "floorLevel": "2ος",
+    "amenityFeature": [
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Υπνοδωμάτια: 1"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Όροφος: 2ος"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Μπάνια: 1"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "WC: 1"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Έτος κατασκευής: 1982"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Κατάσταση"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Έτος ανακαίνισης: 2025"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Ενεργειακή κλάση: Ζ"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Τύπος διαμερίσματος"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Προσανατολισμός"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Μέσο θέρμανσης: Ηλεκτρικό ρεύμα"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Διαθέσιμο από: 1/2/2026"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Θέα: Βουνό"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Κατάλληλο για: Επένδυση"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Κλιματισμός"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Αποθήκη"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Κουφώματα: Αλουμινίου"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Τζάμια: Διπλά"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Βαμμένο"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Πόρτα ασφαλείας"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Δάπεδο: Μάρμαρο"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Ιδιωτική ταράτσα"
+     },
+     {
+      "@type": "LocationFeatureSpecification",
+      "name": "Σίτες"
+     }
+    ]
+   }
+  },
+  "contact": {
+   "phones": [
+    {
+     "number": "6900000000",
+     "primary": true,
+     "type": "MOBILE"
+    }
+   ],
+   "contact_hours_from": null,
+   "contact_hours_to": null
+  }
+ }
+]

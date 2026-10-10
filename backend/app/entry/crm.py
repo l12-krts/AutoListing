@@ -1,0 +1,213 @@
+"""Client for the React Real Estate CRM (FORTE Systems "estatesrv" admin panel).
+
+The admin panel at ``/panel`` is an AngularJS app that talks to a JSON-RPC style API:
+
+* ``POST /login`` with HTTP Basic auth → ``estatesrv-sid`` session cookie
+* ``GET|POST /admin?_mthd=<Service>::<Method>`` with body ``{"data": ...}``
+  → ``{"success": true, "data": ...}`` or ``{"success": false, "error": {"message": ...}}``
+* ``POST /admin/upload?listingid=<id>`` (multipart field ``file``) for photos
+
+Safety rules (the CRM is used live by the office):
+* This client only ever *creates* new customers/listings, adds notes and uploads photos to
+  listings it created. Deletion is only offered for records listed in our own ledger.
+* Portal syndication (xe/spitogatos "send" calls) is never triggered.
+"""
+
+from __future__ import annotations
+
+import logging
+import mimetypes
+import threading
+import time
+from typing import Any, Optional
+
+import httpx
+
+from ..errors import CRMAuthError, CRMError
+
+log = logging.getLogger("autolisting.crm")
+
+USER_AGENT = "AutoListing/1.0 (+React Real Estate data entry assistant)"
+
+
+class CRMClient:
+    def __init__(self, base_url: str, username: str, password: str, timeout: float = 45.0):
+        self.base_url = base_url.rstrip("/")
+        self.username = username
+        self.password = password
+        self._lock = threading.RLock()
+        self._client = httpx.Client(
+            base_url=self.base_url,
+            timeout=timeout,
+            follow_redirects=True,
+            headers={"User-Agent": USER_AGENT, "Accept": "application/json, text/plain, */*"},
+        )
+        self.user_id: Optional[int] = None
+        self.user_name: Optional[str] = None
+        self._logged_in = False
+
+    # -- session ------------------------------------------------------------------------
+    def close(self) -> None:
+        self._client.close()
+
+    def login(self) -> dict:
+        if not self.username or not self.password:
+            raise CRMAuthError("No CRM username/password configured.")
+        with self._lock:
+            try:
+                res = self._client.post("/login", auth=(self.username, self.password), json={})
+            except httpx.HTTPError as exc:
+                raise CRMError("The CRM could not be reached.", details=repr(exc),
+                               hint="Check the internet connection and the CRM address in Settings.") from exc
+            if res.status_code == 401:
+                raise CRMAuthError(f"HTTP 401: {res.text[:200]}")
+            if res.status_code >= 400:
+                raise CRMError(f"Login failed with HTTP {res.status_code}.", details=res.text[:1000])
+            self._logged_in = True
+            info = self.call("AdminSvc::Ping", http="GET")
+            self.user_id = info.get("UserID") if isinstance(info, dict) else None
+            self.user_name = info.get("User") if isinstance(info, dict) else None
+            log.info("Signed in to the CRM as %s (user id %s)", self.user_name, self.user_id)
+            return info
+
+    def ensure_login(self) -> None:
+        if not self._logged_in:
+            self.login()
+
+    def call(self, method: str, data: Any = None, http: str = "POST", params: Optional[dict] = None,
+             retries: int = 2) -> Any:
+        """Call ``/admin?_mthd=<method>`` and return ``data`` (raises CRMError on failure)."""
+        query = {"_mthd": method, **(params or {})}
+        last_exc: Optional[Exception] = None
+        for attempt in range(retries + 1):
+            with self._lock:
+                try:
+                    if http == "GET":
+                        res = self._client.get("/admin", params=query)
+                    else:
+                        res = self._client.post("/admin", params=query, json={"data": data})
+                except httpx.HTTPError as exc:
+                    last_exc = exc
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+            if res.status_code == 401:
+                if method == "AdminSvc::Ping" and not self._logged_in:
+                    raise CRMAuthError(res.text[:200])
+                log.info("CRM session expired, signing in again")
+                self._logged_in = False
+                self.login()
+                continue
+            if res.status_code >= 500:
+                last_exc = CRMError(f"{method} failed with HTTP {res.status_code}.", details=res.text[:2000])
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            try:
+                body = res.json()
+            except ValueError as exc:
+                raise CRMError(f"{method} returned an unexpected answer.", details=res.text[:2000]) from exc
+            if isinstance(body, dict) and body.get("success") is False:
+                message = ((body.get("error") or {}).get("message") if isinstance(body.get("error"), dict) else None) or "Unknown error"
+                raise CRMError(f"The CRM refused the request: {message}", details=str(body)[:3000])
+            return body.get("data") if isinstance(body, dict) and "data" in body else body
+        if isinstance(last_exc, CRMError):
+            raise last_exc
+        raise CRMError("The CRM could not be reached.", details=repr(last_exc),
+                       hint="Check the internet connection and try again.")
+
+    # -- read helpers -------------------------------------------------------------------
+    def search_locations(self, term: str, lang: str = "el") -> list[dict]:
+        if not term or len(term.strip()) < 2:
+            return []
+        return self.call("EstateSvc::SearchLocation", {"Term": term.strip(), "Lang": lang}) or []
+
+    def find_customers(self, query: str) -> list[dict]:
+        """Search customers by phone / e-mail (read-only)."""
+        if not query:
+            return []
+        self.ensure_login()
+        return self.call("AdminSvc::SearchCustomerForListing", {"Searchprm": query, "EmailOrPhone": True},
+                         params={"srcCust": query}) or []
+
+    def customer_listings(self, customer_id: int) -> list[dict]:
+        self.ensure_login()
+        return self.call("AdminSvc::GetListingsByCustomer", http="GET", params={"id": str(customer_id)}) or []
+
+    def next_listing_code(self) -> Optional[str]:
+        """Next automatic listing code, computed exactly like the CRM's own form does."""
+        self.ensure_login()
+        codes = self.call("AdminSvc::Fetchautolistingcode", http="GET") or {}
+        counter = codes.get("Globalcounter")
+        if isinstance(counter, int) and counter >= 0:
+            return str(counter + 1)
+        return None
+
+    def get_listing(self, listing_code: str) -> dict:
+        """Full listing details. The CRM looks listings up by their *code* (e.g. "25589")."""
+        self.ensure_login()
+        return self.call("EstateSvc::ListingDetailsFull", http="GET", params={"id": str(listing_code)}) or {}
+
+    def listing_notes(self, listing_id: int) -> list[dict]:
+        self.ensure_login()
+        return self.call("AdminSvc::FetchNotes", http="GET", params={"listingid": str(listing_id)}) or []
+
+    def listing_photos(self, listing_id: int) -> list[dict]:
+        self.ensure_login()
+        return self.call("AdminSvc::GetListingPhotos", http="GET", params={"id": str(listing_id)}) or []
+
+    def listing_url(self, listing_code: str) -> str:
+        return f"{self.base_url}/panel/edit/{listing_code}"
+
+    # -- write helpers (only used for records we create) --------------------------------
+    def create_customer(self, payload: dict) -> int:
+        self.ensure_login()
+        result = self.call("AdminSvc::UpdateCustomer", {**payload, "Customerid": -1})
+        customer_id = result.get("ID") if isinstance(result, dict) else result
+        if not customer_id:
+            raise CRMError("The CRM did not return the new contact's id.", details=str(result)[:2000])
+        return int(customer_id)
+
+    def create_listing(self, payload: dict) -> dict:
+        self.ensure_login()
+        if payload.get("ID") != -1:
+            raise ValueError("create_listing only creates new listings (ID must be -1)")
+        result = self.call("AdminSvc::UpdateListing", payload, retries=0)
+        if not isinstance(result, dict) or not result.get("ID"):
+            raise CRMError("The CRM did not return the new listing's id.", details=str(result)[:2000])
+        return result
+
+    def add_listing_note(self, listing_id: int, text: str) -> None:
+        self.ensure_login()
+        self.call("AdminSvc::AddListingUserNoteToHistory", {"ListingID": listing_id, "UserNoteID": 99, "Comment": text})
+
+    def upload_photo(self, listing_id: int, content: bytes, filename: str) -> None:
+        self.ensure_login()
+        mime = mimetypes.guess_type(filename)[0] or "image/jpeg"
+        with self._lock:
+            res = self._client.post(f"/admin/upload?listingid={listing_id}", files={"file": (filename, content, mime)},
+                                    timeout=120)
+        if res.status_code == 401:
+            self._logged_in = False
+            self.login()
+            with self._lock:
+                res = self._client.post(f"/admin/upload?listingid={listing_id}", files={"file": (filename, content, mime)},
+                                        timeout=120)
+        if res.status_code >= 400 or res.text.strip().upper().startswith("ERR"):
+            raise CRMError(f"A photo upload failed (HTTP {res.status_code}).", details=res.text[:1000])
+
+    def delete_listing(self, listing_id: int, listing_code: str) -> dict:
+        """Delete a listing. Only call this for listings recorded in our own ledger."""
+        self.ensure_login()
+        result = self.call("AdminSvc::DeleteListings", {"Listings": [{"ID": listing_id, "ListingCode": listing_code, "Statusid": 3}]})
+        failed = (result or {}).get("FailedDeletedListings") if isinstance(result, dict) else None
+        if failed:
+            raise CRMError("The CRM did not delete the listing.", details=str(failed)[:2000])
+        return result or {}
+
+    def delete_customer(self, customer_id: int, customer_code: Optional[str] = None) -> None:
+        """Delete a contact. Only call this for contacts recorded in our own ledger."""
+        self.ensure_login()
+        self.call("AdminSvc::UpdateCustomer", {"Customerid": customer_id, "Customercode": customer_code, "Status": 3})
+
+    def get_customer(self, customer_id: int) -> dict:
+        self.ensure_login()
+        return self.call("AdminSvc::GetCustomerInfoByID", http="GET", params={"id": str(customer_id)}) or {}

@@ -1,0 +1,219 @@
+// Mirrors backend/app/models.py and the API responses.
+
+export type Source = "xe" | "spitogatos";
+export type Transaction = "sale" | "rent";
+export type Category = "residential" | "commercial" | "land";
+
+export interface Area {
+  label: string;
+  name: string;
+  city?: string | null;
+  county?: string | null;
+  crm_location_id?: number | null;
+  region_id?: number | null;
+  county_id?: number | null;
+  city_id?: number | null;
+  district_id?: number | null;
+  path?: string;
+}
+
+export interface SearchCriteria {
+  transaction: Transaction;
+  category: Category;
+  property_types: string[];
+  areas: Area[];
+  price_min?: number | null;
+  price_max?: number | null;
+  size_min?: number | null;
+  size_max?: number | null;
+  bedrooms_min?: number | null;
+  bedrooms_max?: number | null;
+  bathrooms_min?: number | null;
+  year_min?: number | null;
+  sources: Source[];
+  max_results: number;
+  max_pages?: number;
+}
+
+export interface Owner {
+  name?: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
+  phone?: string | null;
+  email?: string | null;
+}
+
+export interface ListingLocation {
+  area?: string | null;
+  subarea?: string | null;
+  address?: string | null;
+  street?: string | null;
+  street_no?: string | null;
+  zipcode?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  exact: boolean;
+}
+
+export interface CRMMatch {
+  location_id?: number | null;
+  location_label?: string | null;
+  existing_customer_id?: number | null;
+  existing_customer_name?: string | null;
+  listing_id?: number | null;
+  listing_code?: string | null;
+  customer_id?: number | null;
+  customer_created: boolean;
+  photos_uploaded: number;
+  url?: string | null;
+}
+
+export type ListingStatus = "found" | "duplicate" | "invalid" | "submitting" | "submitted" | "failed" | "skipped";
+
+export interface Listing {
+  uid: string;
+  source: Source;
+  source_label: string;
+  source_id: string;
+  source_url: string;
+  transaction: Transaction;
+  category: Category;
+  property_type: string;
+  property_type_label: string;
+  title: string;
+  description: string;
+  price?: number | null;
+  size_sqm?: number | null;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  wc?: number | null;
+  floor?: string | null;
+  levels?: number | null;
+  year_built?: number | null;
+  renovation_year?: number | null;
+  under_construction: boolean;
+  energy_class?: string | null;
+  heating_type?: string | null;
+  heating_medium?: string | null;
+  condition?: string | null;
+  furnished?: string | null;
+  parking?: string | null;
+  view?: string | null;
+  orientation?: string | null;
+  frames?: string | null;
+  flooring?: string | null;
+  plot_area?: number | null;
+  monthly_fees?: number | null;
+  features: Record<string, boolean>;
+  images: string[];
+  owner: Owner;
+  location: ListingLocation;
+  published_at?: string | null;
+  status: ListingStatus;
+  status_reason: string;
+  warnings: string[];
+  selected: boolean;
+  crm: CRMMatch;
+  summary_text: string;
+  raw?: Record<string, unknown>;
+}
+
+export type StepStatus = "pending" | "running" | "done" | "error" | "warning" | "skipped";
+
+export interface Step {
+  id: string;
+  label: string;
+  status: StepStatus;
+  message: string;
+  current?: number | null;
+  total?: number | null;
+  started_at?: string;
+  finished_at?: string;
+  error?: AppErrorInfo;
+}
+
+export interface AppErrorInfo {
+  code: string;
+  title: string;
+  message: string;
+  hint?: string;
+  details?: string;
+  time?: string;
+}
+
+export type JobState = "running" | "review" | "submitting" | "done" | "error" | "cancelled";
+
+export interface JobSnapshot {
+  id: string;
+  created_at: string;
+  state: JobState;
+  criteria: SearchCriteria;
+  steps: Step[];
+  listings: Listing[];
+  error: AppErrorInfo | null;
+  warnings: AppErrorInfo[];
+  summary: Record<string, number | boolean>;
+  test_run: boolean;
+  event_count: number;
+}
+
+export interface LogEntry {
+  time: string;
+  level: string;
+  logger: string;
+  message: string;
+}
+
+export interface JobEvent {
+  seq: number;
+  time: string;
+  type: "step" | "listing" | "warning" | "error" | "state" | "log";
+  step?: Step;
+  listing?: Listing;
+  warning?: AppErrorInfo;
+  error?: AppErrorInfo;
+  state?: JobState;
+  summary?: Record<string, number | boolean>;
+  level?: string;
+  logger?: string;
+  message?: string;
+}
+
+export interface Settings {
+  crm_base_url: string;
+  crm_username: string;
+  crm_password: string;
+  crm_password_set: boolean;
+  chrome_path: string;
+  show_browser: boolean;
+  max_photos: number;
+  pace: number;
+  dry_run: boolean;
+}
+
+export interface Meta {
+  version: string;
+  property_types: Record<Category, { value: string; label: string }[]>;
+  feature_labels: Record<string, string>;
+  default_areas: string[];
+}
+
+export interface LedgerRow {
+  id: number;
+  uid: string;
+  source: Source;
+  source_url: string;
+  summary: string;
+  owner: string;
+  status: string;
+  error?: string | null;
+  crm_listing_id?: number | null;
+  crm_listing_code?: string | null;
+  crm_customer_id?: number | null;
+  customer_created: number;
+  photos: number;
+  test_run: number;
+  job_id: string;
+  created_at: string;
+  deleted_at?: string | null;
+}

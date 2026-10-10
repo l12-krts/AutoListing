@@ -1,0 +1,240 @@
+"""Build CRM payloads from a common :class:`~app.models.Listing`.
+
+``listing_payload`` reproduces, key for key, the object the CRM's own "Νέο Ακίνητο" form
+sends to ``AdminSvc::UpdateListing`` (captured from the form without saving), so new
+listings look exactly as if they had been typed in by hand.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Optional
+
+from ..models import SOURCE_LABELS, Listing
+from .vocab import (
+    CRM_LEAD_SOURCE,
+    CRM_LISTING_TYPE,
+    CRM_STATUS_PRIVATE_CONFIDENTIAL,
+    FEATURE_TAGS,
+    INT_TAGS,
+    PROPERTY_TYPES,
+    TAG,
+    TEXT_TAGS,
+    match_option,
+)
+
+_LANGS = ["ru", "cn", "fr", "it", "il", "de", "tr", "es", "ar", "ro", "bg", "rs", "nl"]
+
+
+def build_tags(listing: Listing) -> list[dict]:
+    tags: list[dict] = []
+
+    def add(tag_id: int, type_id: int, value) -> None:
+        tags.append({"ID": tag_id, "TypeID": type_id, "TagValue": value})
+
+    for field in sorted(INT_TAGS):
+        value = getattr(listing, field, None)
+        if value is None or value == "":
+            continue
+        try:
+            number = int(round(float(value)))
+        except (TypeError, ValueError):
+            continue
+        if number > 0:
+            add(TAG[field], 1, number)
+
+    for field in sorted(TEXT_TAGS):
+        value = getattr(listing, field, None)
+        if not value:
+            continue
+        valid = match_option(field, value)
+        if valid:
+            add(TAG[field], 2, valid)
+
+    if listing.floor and listing.category != "land":
+        add(TAG["floor"], 2, listing.floor)
+        # The form also stores floor details next to the floor tag.
+        tags[-1]["ExtraData"] = {
+            "Size": None, "Height": None, "Depth": None, "Price": None, "Bedroom": None, "Diningroom": None,
+            "Livingroom": None, "Kitchen": None, "Bathroom": None, "WC": None, "Playroom": None, "FreeText": None,
+        }
+
+    for name, enabled in sorted(listing.features.items()):
+        if enabled and name in FEATURE_TAGS:
+            add(FEATURE_TAGS[name], 4, True)
+    if listing.features.get("parking") or listing.parking:
+        add(TAG["with_parking"], 4, True)
+
+    # The CRM form adds this default for every home ("Ζώνη: Οικιστική").
+    if listing.category == "residential":
+        add(TAG["zone"], 2, "Οικιστική")
+
+    # De-duplicate by tag id (first wins).
+    seen: set[int] = set()
+    unique = []
+    for tag in tags:
+        if tag["ID"] in seen:
+            continue
+        seen.add(tag["ID"])
+        unique.append(tag)
+    return unique
+
+
+def listing_payload(listing: Listing, *, owner_user_id: Optional[int], listing_code: Optional[str],
+                    customer_id: Optional[int]) -> dict:
+    """The full UpdateListing payload for a brand-new listing (ID = -1)."""
+    item_type_id = PROPERTY_TYPES[listing.property_type][0]
+    crm = listing.crm
+    loc = listing.location
+    lat = f"{loc.lat}" if loc.lat is not None else None
+    lng = f"{loc.lng}" if loc.lng is not None else None
+
+    payload: dict = {
+        "ID": -1,
+        "Guests": None,
+        "Rentalperiod": None,
+        "Vacationrental": None,
+        "RentalDescr": None,
+        "OwnerID": owner_user_id,
+        "ExternalPartnerID": None,
+        "AdditionalExternalPartnerIDs": None,
+        "UIPreferences": {"GeneratePriceOnly": False},
+        "CurrentPrice": float(listing.price or 0),
+        "Description": listing.description or None,
+        "Description_en": None,
+        "PublicStreet": None,
+        "FlatNo": None,
+        "ExchangePercentage": None,
+    }
+    for lang in _LANGS:
+        payload[f"Description_{lang}"] = None
+    payload.update({
+        "Size": int(round(listing.size_sqm or 0)),
+        "ListingCode": listing_code or "",
+        "LocationID": 0,
+        "SizeBuildable": None,
+        "PricePerBuildableSqm": None,
+        "RegionID": crm.region_id,
+        "CountyID": crm.county_id,
+        "CityID": crm.city_id,
+        "DistrictID": crm.district_id,
+        "Confidential": False,
+        "Statusid": CRM_STATUS_PRIVATE_CONFIDENTIAL,
+        "Street_EL": loc.street,
+        "Street_EN": None,
+        "Streetno": loc.street_no,
+        "Zipcode": loc.zipcode,
+        "Longitude": lng,
+        "Latitude": lat,
+        "Distance": None,
+        "Longitudereal": lng if loc.exact else None,
+        "Latitudereal": lat if loc.exact else None,
+        "Latitudemeet": None,
+        "Longitudemeet": None,
+        "Addressmeet": None,
+        "Youtubeurl": None,
+        "Vt360url": None,
+        "EnergyPerformanceCertificate": None,
+        "ItemTypeID": item_type_id,
+        "ListingTypeID": CRM_LISTING_TYPE[listing.transaction],
+        "Adfooter": None,
+        "AutoDescription": None,
+        "MissingxeDescription": None,
+        "AutoBuild": True,
+        "GenerateDescEn": True,
+        "PlaceAttrID": None,
+        # ExternalUrl is the CRM's public "presentation page" link; the source ad goes in the note.
+        "ExternalUrl": None,
+        "U_String_Field_1": None,
+        "ForceSelfOwner": False,
+        "BuildingManager": None,
+        "PublicServicesInfo": None,
+        "Maintenance": None,
+        "HidePrice": False,
+        "Auction": False,
+        "AuctionID": None,
+        "AuctionInitialPrice": None,
+        "AuctionUrl": None,
+        "AuctionDate": None,
+        "AuctionInfo": None,
+        "U_Timestamp_Field_1": None,
+        "U_Int_Field_1": None,
+        "Tags": build_tags(listing),
+        "ItemTypeIDs": [],
+        "ServiceAgent": None,
+        "PhotosAgent": None,
+        "EntrustOrderAgent": None,
+        "VideoAgent": None,
+    })
+    for lang in ["el", "en", *_LANGS]:
+        payload[f"Title_{lang}"] = None
+    payload.update({
+        "RecordType": 0,
+        "AttrIDs": [],
+        "ManagementStartDate": None,
+        "ManagementEndDate": None,
+        "AnnualPayment": False,
+        "ManagedRenovation": False,
+        "Allow_Info_Disclosure": False,
+        "CadastreCheckStatus": None,
+        "CadastreCheckDate": None,
+        "CadastreCheckAgent": None,
+        "CadastreCheckRemarks": None,
+        # Links the owner contact to the new listing, exactly like the form does.
+        "EntrustCust": {"Entrusmentid": -1, "Listingid": -1, "Customerid": customer_id, "Availability": 0},
+        "Leases": None,
+    })
+    return payload
+
+
+def customer_payload(listing: Listing) -> dict:
+    """New CRM contact (Ιδιοκτήτης) for the private seller."""
+    owner = listing.owner
+    source_label = SOURCE_LABELS[listing.source]
+    last = owner.last_name or owner.name or f"Ιδιώτης ({source_label})"
+    first = owner.first_name if owner.last_name else None
+    phone = owner.phone or None
+    mobile = phone if phone and phone.startswith("69") else None
+    landline = phone if phone and not mobile else None
+    comments = (
+        f"Ιδιώτης από {source_label} — αυτόματη καταχώρηση AutoListing "
+        f"{datetime.now().strftime('%d/%m/%Y')}.\nΑγγελία: {listing.source_url}"
+    )
+    return {
+        "Customercode": None,
+        "Lastname": last,
+        "Firstname": first,
+        "Phones": landline,
+        "Mobile": mobile,
+        "SalutationID": 0,
+        "SalutationText": None,
+        "SourceID": CRM_LEAD_SOURCE.get(listing.source),
+        "Status": 1,
+        "Address": None,
+        "Nationalid": None,
+        "Taxid": None,
+        "Comments": comments,
+        "Isdeveloper": False,
+        "Isbroker": False,
+        "Company": None,
+        "LiveAbroad": bool(phone and phone.startswith("00")),
+        "LanguageID": None,
+        "Email": owner.email or None,
+    }
+
+
+def note_text(listing: Listing, test_run: bool = False) -> str:
+    """Internal note stored on the listing's history."""
+    owner = listing.owner
+    lines = [
+        ("[ΔΟΚΙΜΗ AutoListing] " if test_run else "") + f"Αυτόματη καταχώρηση από {SOURCE_LABELS[listing.source]} (ιδιώτης).",
+        f"Αγγελία: {listing.source_url}",
+    ]
+    contact = ", ".join(x for x in [owner.name, owner.phone, owner.email] if x)
+    if contact:
+        lines.append(f"Ιδιοκτήτης: {contact}")
+    if listing.location.address:
+        lines.append(f"Διεύθυνση αγγελίας: {listing.location.address}")
+    if listing.published_at:
+        lines.append(f"Δημοσίευση: {listing.published_at}")
+    return "\n".join(lines)

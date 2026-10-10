@@ -1,0 +1,115 @@
+"""Local record of everything AutoListing created in the CRM.
+
+Used to (1) skip listings that were already added in an earlier run and (2) allow safe
+clean-up: the app can only ever delete CRM records that are recorded here.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+
+from .config import DATA_DIR
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS submissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    uid TEXT NOT NULL,
+    source TEXT,
+    source_url TEXT,
+    summary TEXT,
+    owner TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    error TEXT,
+    crm_listing_id INTEGER,
+    crm_listing_code TEXT,
+    crm_customer_id INTEGER,
+    customer_created INTEGER NOT NULL DEFAULT 0,
+    photos INTEGER NOT NULL DEFAULT 0,
+    test_run INTEGER NOT NULL DEFAULT 0,
+    job_id TEXT,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_submissions_uid ON submissions(uid);
+"""
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class Ledger:
+    def __init__(self, path: Optional[Path] = None):
+        self.path = path or (DATA_DIR / "ledger.db")
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+        with self._connect() as db:
+            db.executescript(_SCHEMA)
+
+    def _connect(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.path, timeout=10)
+        db.row_factory = sqlite3.Row
+        return db
+
+    def start(self, *, uid: str, source: str, source_url: str, summary: str, owner: str, job_id: str,
+              test_run: bool) -> int:
+        with self._lock, self._connect() as db:
+            cur = db.execute(
+                "INSERT INTO submissions (uid, source, source_url, summary, owner, status, job_id, test_run, created_at)"
+                " VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
+                (uid, source, source_url, summary, owner, job_id, int(test_run), _now()),
+            )
+            return int(cur.lastrowid)
+
+    def update(self, row_id: int, **fields) -> None:
+        allowed = {"status", "error", "crm_listing_id", "crm_listing_code", "crm_customer_id", "customer_created", "photos"}
+        fields = {k: v for k, v in fields.items() if k in allowed}
+        if not fields:
+            return
+        cols = ", ".join(f"{k} = ?" for k in fields)
+        with self._lock, self._connect() as db:
+            db.execute(f"UPDATE submissions SET {cols} WHERE id = ?", (*fields.values(), row_id))
+
+    def mark_deleted(self, row_id: int) -> None:
+        with self._lock, self._connect() as db:
+            db.execute("UPDATE submissions SET deleted_at = ?, status = 'deleted' WHERE id = ?", (_now(), row_id))
+
+    def active_submission(self, uid: str) -> Optional[dict]:
+        """The live CRM listing created for this ad, if any."""
+        with self._lock, self._connect() as db:
+            row = db.execute(
+                "SELECT * FROM submissions WHERE uid = ? AND deleted_at IS NULL"
+                " AND crm_listing_id IS NOT NULL ORDER BY id DESC LIMIT 1",
+                (uid,),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def get(self, row_id: int) -> Optional[dict]:
+        with self._lock, self._connect() as db:
+            row = db.execute("SELECT * FROM submissions WHERE id = ?", (row_id,)).fetchone()
+            return dict(row) if row else None
+
+    def list(self, limit: int = 300, include_deleted: bool = False) -> list[dict]:
+        query = "SELECT * FROM submissions"
+        if not include_deleted:
+            query += " WHERE deleted_at IS NULL"
+        query += " ORDER BY id DESC LIMIT ?"
+        with self._lock, self._connect() as db:
+            return [dict(r) for r in db.execute(query, (limit,)).fetchall()]
+
+    def customer_still_used(self, customer_id: int, exclude_row: int) -> bool:
+        """True when another live listing we created points to the same contact."""
+        with self._lock, self._connect() as db:
+            row = db.execute(
+                "SELECT 1 FROM submissions WHERE crm_customer_id = ? AND id != ? AND deleted_at IS NULL"
+                " AND crm_listing_id IS NOT NULL LIMIT 1",
+                (customer_id, exclude_row),
+            ).fetchone()
+            return row is not None
+
+
+ledger = Ledger()

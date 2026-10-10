@@ -1,0 +1,135 @@
+import type { AppErrorInfo, Area, JobEvent, JobSnapshot, LedgerRow, LogEntry, Meta, SearchCriteria, Settings } from "./types";
+
+// Electron passes the backend address as ?api=…; the dev server falls back to the default port.
+function resolveApiBase(): string {
+  const fromQuery = new URLSearchParams(window.location.search).get("api");
+  if (fromQuery) return fromQuery.replace(/\/$/, "");
+  const fromEnv = import.meta.env.VITE_API_BASE as string | undefined;
+  return (fromEnv || "http://127.0.0.1:8765").replace(/\/$/, "");
+}
+
+export const API_BASE = resolveApiBase();
+
+export class ApiError extends Error {
+  info: AppErrorInfo;
+  status: number;
+  constructor(info: AppErrorInfo, status: number) {
+    super(info.message);
+    this.info = info;
+    this.status = status;
+  }
+}
+
+function networkError(path: string, err: unknown): ApiError {
+  return new ApiError(
+    {
+      code: "BACKEND_UNREACHABLE",
+      title: "The app's engine is not responding",
+      message: "AutoListing could not reach its background service.",
+      hint: "Restart the app. If it keeps happening, copy the error and send it to support.",
+      details: `${API_BASE}${path}\n${err instanceof Error ? err.stack || err.message : String(err)}`,
+      time: new Date().toISOString(),
+    },
+    0,
+  );
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
+    });
+  } catch (err) {
+    throw networkError(path, err);
+  }
+  const text = await res.text();
+  let body: unknown = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = text;
+  }
+  if (!res.ok) {
+    const info = (body as { error?: AppErrorInfo })?.error;
+    throw new ApiError(
+      info || {
+        code: `HTTP_${res.status}`,
+        title: "Something went wrong",
+        message: `The request failed (HTTP ${res.status}).`,
+        details: `${init?.method || "GET"} ${path}\n${text.slice(0, 4000)}`,
+        time: new Date().toISOString(),
+      },
+      res.status,
+    );
+  }
+  return body as T;
+}
+
+export const api = {
+  health: () => request<{ ok: boolean; version: string }>("/api/health"),
+  meta: () => request<Meta>("/api/meta"),
+  settings: () => request<Settings>("/api/settings"),
+  saveSettings: (changes: Partial<Settings>) =>
+    request<Settings>("/api/settings", { method: "PUT", body: JSON.stringify(changes) }),
+  testSettings: () =>
+    request<{
+      crm: { ok: boolean; user?: string; error?: AppErrorInfo };
+      chrome: { ok: boolean; path?: string; version?: number; error?: AppErrorInfo };
+    }>("/api/settings/test", { method: "POST" }),
+  locations: (q: string) => request<Area[]>(`/api/locations?q=${encodeURIComponent(q)}`),
+  startJob: (criteria: SearchCriteria) =>
+    request<JobSnapshot>("/api/jobs", { method: "POST", body: JSON.stringify(criteria) }),
+  job: (id: string, raw = false) => request<JobSnapshot>(`/api/jobs/${id}${raw ? "?raw=true" : ""}`),
+  listingRaw: (jobId: string, uid: string) =>
+    request<Record<string, unknown>>(`/api/jobs/${jobId}/listings/${encodeURIComponent(uid)}`),
+  submit: (id: string, uids: string[], testRun = false) =>
+    request<JobSnapshot>(`/api/jobs/${id}/submit`, {
+      method: "POST",
+      body: JSON.stringify({ uids, test_run: testRun }),
+    }),
+  cancel: (id: string) => request<{ ok: boolean }>(`/api/jobs/${id}/cancel`, { method: "POST" }),
+  ledger: (includeDeleted = false) => request<LedgerRow[]>(`/api/ledger?include_deleted=${includeDeleted}`),
+  deleteCreated: (ids: number[]) =>
+    request<{ id: number; ok: boolean; message: string }[]>("/api/ledger/delete", {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+    }),
+  logs: () => request<LogEntry[]>("/api/logs"),
+};
+
+/** Subscribe to a job's live events. Reconnects automatically. Returns an unsubscribe function. */
+export function subscribeJob(jobId: string, onEvent: (event: JobEvent) => void, startAfter = -1): () => void {
+  let last = startAfter;
+  let source: EventSource | null = null;
+  let closed = false;
+  let retry: number | undefined;
+
+  const types = ["step", "listing", "warning", "error", "state", "log"];
+  const connect = () => {
+    if (closed) return;
+    source = new EventSource(`${API_BASE}/api/jobs/${jobId}/events?after=${last}`);
+    const handler = (e: MessageEvent) => {
+      try {
+        const event = JSON.parse(e.data) as JobEvent;
+        if (event.seq <= last) return;
+        last = event.seq;
+        onEvent(event);
+      } catch {
+        /* ignore malformed */
+      }
+    };
+    types.forEach((t) => source!.addEventListener(t, handler as EventListener));
+    source.onerror = () => {
+      source?.close();
+      if (!closed) retry = window.setTimeout(connect, 1500);
+    };
+  };
+  connect();
+  return () => {
+    closed = true;
+    if (retry) window.clearTimeout(retry);
+    source?.close();
+  };
+}
