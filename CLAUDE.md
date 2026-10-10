@@ -109,7 +109,11 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   what the ad leaves empty on homes: 1 kitchen / 1 living room; Φωτεινό, Ήσυχο, Διαμπερές, Νυχτερινό ρεύμα;
   built after 1980 → Διπλά τζάμια, Θυροτηλεόραση, Πόρτα ασφαλείας, Ασανσέρ (not for detached houses /
   villas); 1st floor or higher → Βεράντες; frames 1990–2015 → Αλουμινίου, after 2015 → Ενεργειακά
-  Θερμοδιακοπής. The ad's own values always win.
+  Θερμοδιακοπής. The ad's own values always win. The opposite rule is `defaults.NEVER`: amenities that
+  are always off, for every listing and whatever the ad says (today `no_agent_fee`, Χωρίς μεσιτική αμοιβή).
+* The `Listing` format (fields, amenities, where each value comes from, how it maps to the CRM) is in
+  `docs/LISTING_FORMAT.md`. Keep it in sync with `models.py`; `tests/test_listing_format_doc.py` fails when a
+  field or amenity is missing from it.
 
 ## Site gotchas
 

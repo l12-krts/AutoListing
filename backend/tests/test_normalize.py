@@ -83,7 +83,7 @@ def test_normalize_spitogatos_with_owner(spitogatos_raw):
     assert listing.owner.email == "owner1@example.com"
     assert listing.location.area == "Χαλάνδρι" and listing.location.zipcode == "15238"
     assert all("_1600x1200" in url for url in listing.images)
-    assert listing.features["no_agent_fee"]
+    assert "no_agent_fee" not in listing.features  # the ad ticks it, the office never does (defaults.NEVER)
 
 
 def test_normalize_spitogatos_parking_and_furnished(spitogatos_raw):

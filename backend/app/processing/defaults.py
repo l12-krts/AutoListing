@@ -10,6 +10,9 @@ is read. Values that the ad itself gives always win: these only fill what is mis
 * on the 1st floor or higher: Βεράντες;
 * frames when the ad does not say: built 1990–2015 → Αλουμινίου, after 2015 → Ενεργειακά
   Θερμοδιακοπής.
+
+One rule goes the other way and beats everything else, the ad and the rules above included: the
+amenities in ``NEVER`` are always off, for every listing and not only for homes.
 """
 
 from __future__ import annotations
@@ -24,6 +27,9 @@ _HOUSES = {"detached_house", "semi_detached", "villa"}
 
 ALWAYS = ("bright", "quiet", "through", "night_power")
 BUILT_AFTER_1980 = ("double_glazing", "video_intercom", "secure_door")
+# Always off, no matter what the ad says (names from vocab.FEATURE_TAGS):
+# * no_agent_fee = Χωρίς μεσιτική αμοιβή; spitogatos owners tick it, the office never does.
+NEVER = ("no_agent_fee",)
 
 
 def is_home(listing: Listing) -> bool:
@@ -31,9 +37,22 @@ def is_home(listing: Listing) -> bool:
 
 
 def apply_office_defaults(listing: Listing) -> list[str]:
-    """Fill in the office defaults; returns what was added (shown in developer mode)."""
-    if not is_home(listing):
-        return []
+    """Apply the office rules; returns what was added (shown in developer mode).
+
+    The ``NEVER`` amenities are removed last, so no other rule can bring them back. What was removed
+    is kept in ``listing.raw["office_forced_off"]``.
+    """
+    added = [a for a in (_fill_home_defaults(listing) if is_home(listing) else []) if a not in NEVER]
+    forced_off = [name for name in NEVER if listing.features.pop(name, None)]
+    if added:
+        listing.raw["office_defaults"] = added
+    if forced_off:
+        listing.raw["office_forced_off"] = forced_off
+    return added
+
+
+def _fill_home_defaults(listing: Listing) -> list[str]:
+    """The fill-in-what-is-missing rules for homes; returns what was added."""
     added: list[str] = []
 
     def feature(name: str) -> None:
@@ -70,6 +89,4 @@ def apply_office_defaults(listing: Listing) -> list[str]:
         if listing.frames:
             added.append(f"frames={listing.frames}")
 
-    if added:
-        listing.raw["office_defaults"] = added
     return added
