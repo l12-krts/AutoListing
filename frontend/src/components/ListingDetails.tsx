@@ -186,7 +186,9 @@ export function ListingDetails({ jobId, listing, onClose }: Props) {
                                 name: listing.crm.existing_customer_name || "",
                                 id: listing.crm.existing_customer_id,
                               })
-                            : t("Will be created")
+                            : listing.crm.new_contact_name
+                              ? t("Will be created as {name}", { name: listing.crm.new_contact_name })
+                              : t("Will be created")
                       }
                     />
                     <Row label={t("CRM listing")} value={listing.crm.listing_code ? t("Code {code}", { code: listing.crm.listing_code }) : null} />

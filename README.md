@@ -13,7 +13,9 @@ You pick what you are looking for, press one button, and the app:
    ad you added before) and spots the same property posted on both sites.
 4. Shows you the results. You choose which ones to keep, and it **creates them in the CRM**:
    * status **Ιδιωτικό-Εμπιστευτικό (Διαθέσιμο)**
-   * the owner saved as a contact (an existing contact is reused, never changed)
+   * the owner saved as a contact (an existing contact is reused, never changed). New contacts are
+     named the office's way, with "@" meaning "not contacted yet": **@ΕΠΩΝΥΜΟ ΟΝΟΜΑ** (surname, then first name),
+     **@ΙΔΙΩΤΗΣ ΟΝΟΜΑ** when there is no surname, and just **@ΙΔΙΩΤΗΣ** when the ad has no name
    * up to 20 photos
    * in **Στοιχεία Ανάθεσης → Παρατηρήσεις**: the date the ad was created, then the link to the original ad
    * an internal note with the source and the owner's details

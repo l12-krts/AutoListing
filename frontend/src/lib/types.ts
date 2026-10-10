@@ -69,6 +69,7 @@ export interface CRMMatch {
   location_label?: string | null;
   existing_customer_id?: number | null;
   existing_customer_name?: string | null;
+  new_contact_name?: string | null;
   listing_id?: number | null;
   listing_code?: string | null;
   customer_id?: number | null;

@@ -51,6 +51,9 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   `delete_created` re-reads the listing by code and refuses if the ID differs, and keeps a contact that
   has other listings.
 * Existing contacts found by phone are **linked, never modified**.
+* New contacts follow the office's naming (`mapping.contact_name`), "@" = not contacted yet, capitals
+  without accents, the CRM shows "Lastname Firstname": `Lastname="@ΠΑΠΑΔΟΠΟΥΛΟΣ", Firstname="ΓΙΑΝΝΗΣ"`;
+  no surname → `"@ΙΔΙΩΤΗΣ"` + first name; no name at all (all xe.gr owners) → `"@ΙΔΙΩΤΗΣ"`.
 * Never call any `SendTo*` / portal-sync method. Listings are created with no portal sync.
 * `ExternalUrl` stays empty (it is the public "presentation page" link). The source ad goes into
   `EntrustCust.Comments` (Στοιχεία Ανάθεσης → Παρατηρήσεις) as exactly two lines, the ad's creation date

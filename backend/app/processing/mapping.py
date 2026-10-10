@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from ..models import SOURCE_LABELS, Listing
+from ..models import SOURCE_LABELS, Listing, Owner
 from .vocab import (
     CRM_LEAD_SOURCE,
     CRM_LISTING_TYPE,
@@ -21,6 +21,7 @@ from .vocab import (
     TAG,
     TEXT_TAGS,
     match_option,
+    strip_accents,
 )
 
 _LANGS = ["ru", "cn", "fr", "it", "il", "de", "tr", "es", "ar", "ro", "bg", "rs", "nl"]
@@ -189,12 +190,30 @@ def listing_payload(listing: Listing, *, owner_user_id: Optional[int], listing_c
     return payload
 
 
+PRIVATE_OWNER = "ΙΔΙΩΤΗΣ"
+
+
+def _caps(text: Optional[str]) -> str:
+    """Capitals without accents, as the office writes names: "Χρήστος" → "ΧΡΗΣΤΟΣ"."""
+    return " ".join(strip_accents(text or "").upper().split())
+
+
+def contact_name(owner: Owner) -> tuple[str, Optional[str]]:
+    """(Lastname, Firstname) of a NEW contact. The office marks owners it has not contacted yet
+    with "@" before the surname (the CRM shows "Lastname Firstname"):
+    "@ΠΑΠΑΔΟΠΟΥΛΟΣ ΓΙΑΝΝΗΣ", "@ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ" without a surname, "@ΙΔΙΩΤΗΣ" without a name."""
+    first, last = _caps(owner.first_name), _caps(owner.last_name)
+    if not first and not last and owner.name:
+        first, _, last = _caps(owner.name).partition(" ")
+    first, last = (x if x != PRIVATE_OWNER else "" for x in (first, last))  # "Ιδιώτης" is not a name
+    return f"@{last or PRIVATE_OWNER}", first or None
+
+
 def customer_payload(listing: Listing) -> dict:
     """New CRM contact (Ιδιοκτήτης) for the private seller."""
     owner = listing.owner
     source_label = SOURCE_LABELS[listing.source]
-    last = owner.last_name or owner.name or f"Ιδιώτης ({source_label})"
-    first = owner.first_name if owner.last_name else None
+    last, first = contact_name(owner)
     phone = owner.phone or None
     mobile = phone if phone and phone.startswith("69") else None
     landline = phone if phone and not mobile else None

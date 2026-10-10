@@ -90,6 +90,7 @@ class CRMMatch(BaseModel):
     district_id: Optional[int] = None
     existing_customer_id: Optional[int] = None
     existing_customer_name: Optional[str] = None
+    new_contact_name: Optional[str] = None  # name the owner contact will get if created, e.g. "@ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ"
     listing_id: Optional[int] = None
     listing_code: Optional[str] = None
     customer_id: Optional[int] = None
