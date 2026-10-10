@@ -4,10 +4,10 @@
 export const EL: Record<string, string> = {
   // header & setup
   "Welcome to AutoListing": "Καλώς ήρθατε στο AutoListing",
-  "Connect your React Real Estate CRM once, and the app takes care of the rest.":
-    "Συνδέστε μία φορά το React Real Estate CRM και η εφαρμογή αναλαμβάνει τα υπόλοιπα.",
+  "Connect your Forte Based CRM to start uploading listings.":
+    "Συνδέστε το CRM σας (βασισμένο σε Forte) για να ξεκινήσετε να ανεβάζετε αγγελίες.",
   "Connect the CRM": "Σύνδεση με το CRM",
-  "Private listings → React Real Estate CRM": "Ιδιωτικές αγγελίες → React Real Estate CRM",
+  "Part of the ISC toolchain": "Μέρος της εργαλειοθήκης ISC",
   Developer: "Προγραμματιστής",
   "Dry run": "Δοκιμαστική εκτέλεση",
   Language: "Γλώσσα",
@@ -18,7 +18,7 @@ export const EL: Record<string, string> = {
   Details: "Λεπτομέρειες",
 
   // search form
-  "What are you looking for?": "Τι ψάχνετε;",
+  "Search private listings": "Αναζήτηση ιδιωτικών αγγελιών",
   "AutoListing searches xe.gr and spitogatos.gr, keeps only ads posted by private owners and prepares them for your CRM.":
     "Το AutoListing ψάχνει στο xe.gr και στο spitogatos.gr, κρατά μόνο τις αγγελίες ιδιωτών και τις ετοιμάζει για το CRM σας.",
   Purpose: "Σκοπός",
@@ -32,8 +32,6 @@ export const EL: Record<string, string> = {
   "Leave empty to include every type.": "Αφήστε το κενό για όλους τους τύπους.",
   Areas: "Περιοχές",
   "Type an area, e.g. Χαλάνδρι, Κηφισιά, Άνω Πατήσια…": "Πληκτρολογήστε περιοχή, π.χ. Χαλάνδρι, Κηφισιά, Άνω Πατήσια…",
-  "Pick one or more cities or neighbourhoods. The list comes from your CRM.":
-    "Επιλέξτε μία ή περισσότερες πόλεις ή γειτονιές. Η λίστα προέρχεται από το CRM σας.",
   "Searching…": "Αναζήτηση…",
   "No matching area": "Δεν βρέθηκε περιοχή",
   "Selected areas": "Επιλεγμένες περιοχές",
@@ -54,7 +52,6 @@ export const EL: Record<string, string> = {
   "Built after (year)": "Κατασκευή μετά το (έτος)",
   "Stop after this many private listings per site": "Διακοπή μετά από τόσες ιδιωτικές αγγελίες ανά site",
   "Search on": "Αναζήτηση σε",
-  "Only private owners. No realtors, no agencies.": "Μόνο ιδιώτες. Χωρίς μεσίτες και γραφεία.",
   "Find private listings": "Εύρεση ιδιωτικών αγγελιών",
   "{label} from": "{label} από",
   "{label} to": "{label} έως",
@@ -66,14 +63,14 @@ export const EL: Record<string, string> = {
   "Finding private listings": "Αναζήτηση ιδιωτικών αγγελιών",
   "Adding listings to your CRM": "Καταχώρηση ακινήτων στο CRM",
   "{n} in progress or added": "{n} σε εξέλιξη ή καταχωρημένα",
-  "Each one gets its owner contact, details and photos.": "Το καθένα παίρνει την επαφή του ιδιοκτήτη, τα στοιχεία και τις φωτογραφίες του.",
+  "All details are uploaded and defaults are applied.": "Ανεβαίνουν όλα τα στοιχεία και εφαρμόζονται οι προεπιλογές.",
   "Working…": "Σε εξέλιξη…",
   "Running for {time}. You can leave this window open and do something else.":
     "Διάρκεια {time}. Μπορείτε να αφήσετε το παράθυρο ανοιχτό και να κάνετε κάτι άλλο.",
   Stop: "Διακοπή",
   "{n} private listing": "{n} ιδιωτική αγγελία",
   "{n} private listings": "{n} ιδιωτικές αγγελίες",
-  "They appear here as soon as they are read.": "Εμφανίζονται εδώ μόλις διαβαστούν.",
+  "Not filtered from CRM.": "Χωρίς φιλτράρισμα από το CRM.",
 
   // review
   "No private listings found": "Δεν βρέθηκαν ιδιωτικές αγγελίες",
@@ -174,8 +171,8 @@ export const EL: Record<string, string> = {
   Done: "Ολοκληρώθηκε",
   "{n} could not be added. Open them to see why, or try again.":
     "{n} δεν καταχωρήθηκαν. Ανοίξτε τα για να δείτε γιατί ή δοκιμάστε ξανά.",
-  "Everything went through. They are marked as Ιδιωτικό-Εμπιστευτικό.":
-    "Όλα καταχωρήθηκαν ως Ιδιωτικό-Εμπιστευτικό.",
+  "Everything went through. They are marked as \"Ιδιωτικό-Εμπιστευτικό\".":
+    "Όλα καταχωρήθηκαν ως «Ιδιωτικό-Εμπιστευτικό».",
   Open: "Άνοιγμα",
   "Review the remaining {n}": "Δείτε τις υπόλοιπες {n}",
   "Back to the list": "Πίσω στη λίστα",
