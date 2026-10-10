@@ -41,7 +41,7 @@ export function DoneView({ listings, onOpen, onNewSearch, onBack }: Props) {
         <p className="text-muted">
           {failed.length
             ? t("{n} could not be added. Open them to see why, or try again.", { n: failed.length })
-            : t("Everything went through. They are marked as Ιδιωτικό-Εμπιστευτικό.")}
+            : t("Everything went through. They are marked as \"Ιδιωτικό-Εμπιστευτικό\".")}
         </p>
       </div>
 

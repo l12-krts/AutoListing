@@ -149,7 +149,7 @@ export default function App() {
       <Card className="mx-auto max-w-lg">
         <Card.Header>
           <Card.Title>{t("Welcome to AutoListing")}</Card.Title>
-          <Card.Description>{t("Connect your React Real Estate CRM once, and the app takes care of the rest.")}</Card.Description>
+          <Card.Description>{t("Connect your Forte Based CRM to start uploading listings.")}</Card.Description>
         </Card.Header>
         <Card.Footer>
           <Button onPress={() => setSettingsOpen(true)}>
@@ -180,7 +180,7 @@ export default function App() {
       <RunView
         title={t("Adding listings to your CRM")}
         feedLabel={(n) => t("{n} in progress or added", { n })}
-        feedHint={t("Each one gets its owner contact, details and photos.")}
+        feedHint={t("All details are uploaded and defaults are applied.")}
         steps={job.steps.filter((s) => s.id === "entry")}
         listings={job.listings.filter((l) => ["submitting", "submitted"].includes(l.status))}
         startedAt={job.steps.find((s) => s.id === "entry")?.started_at}
@@ -227,7 +227,7 @@ export default function App() {
             <img src="./icon.svg" alt="" className="size-9" />
             <div>
               <div className="font-semibold leading-tight">AutoListing</div>
-              <div className="text-xs text-muted">{t("Private listings → React Real Estate CRM")}</div>
+              <div className="text-xs text-muted">{t("Part of the ISC toolchain")}</div>
             </div>
           </button>
           <div className="flex items-center gap-2">

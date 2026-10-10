@@ -112,7 +112,7 @@ export function RunView({ title, feedLabel, feedHint, steps, listings, startedAt
               </motion.span>
             </AnimatePresence>
           </Card.Title>
-          <Card.Description>{feedHint || t("They appear here as soon as they are read.")}</Card.Description>
+          <Card.Description>{feedHint || t("Not filtered from CRM.")}</Card.Description>
         </Card.Header>
         <Card.Content className="flex flex-col gap-2">
           {recent.length === 0 ? (

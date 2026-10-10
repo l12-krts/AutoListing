@@ -85,7 +85,6 @@ export function AreaPicker({ value, onChange }: Props) {
           <Input placeholder={t("Type an area, e.g. Χαλάνδρι, Κηφισιά, Άνω Πατήσια…")} />
           {loading ? <Spinner size="sm" className="mr-2" /> : <ComboBox.Trigger />}
         </ComboBox.InputGroup>
-        <Description>{t("Pick one or more cities or neighbourhoods. The list comes from your CRM.")}</Description>
         <ComboBox.Popover>
           <ListBox renderEmptyState={() => <EmptyState>{loading ? t("Searching…") : t("No matching area")}</EmptyState>}>
             <Collection items={items}>

@@ -116,7 +116,7 @@ export function SearchForm({ onStart, busy }: Props) {
     <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
       <Card className="mx-auto w-full max-w-3xl">
         <Card.Header>
-          <Card.Title>{t("What are you looking for?")}</Card.Title>
+          <Card.Title><h3>{t("Search private listings")}</h3></Card.Title>
           <Card.Description>
             {t("AutoListing searches xe.gr and spitogatos.gr, keeps only ads posted by private owners and prepares them for your CRM.")}
           </Card.Description>
@@ -315,7 +315,6 @@ export function SearchForm({ onStart, busy }: Props) {
           </div>
         </Card.Content>
         <Card.Footer className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted">{t("Only private owners. No realtors, no agencies.")}</p>
           <Button size="lg" isDisabled={!canStart} isPending={busy} onPress={() => onStart(c)}>
             <Sparkles className="size-5" />
             {t("Find private listings")}
