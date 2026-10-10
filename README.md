@@ -119,12 +119,14 @@ It contains everything, so they don't need Python, Node.js or the project folder
 
 **Getting the installer.** Pick one of these:
 
-* **On GitHub (no Windows PC needed).**
-  1. Open the repository's **Actions** tab, choose **Windows installer**, then **Run workflow**.
-  2. After about 10–15 minutes, open the finished run and download
-     **AutoListing-Windows-installer** (a zip with the `.exe` inside).
+* **On GitHub (no Windows PC needed).** Every change merged into `main` is tested and built by the
+  **CI** workflow.
+  1. Open the repository's **Actions** tab, choose **CI**, and open the latest run on `main`.
+  2. Under **Artifacts**, download **AutoListing-Windows-installer**, a zip with the `.exe` inside.
+     **AutoListing-Linux-AppImage** is there too, for Linux.
 
-  Pushing a tag such as `v1.1.0` builds it too.
+  To build without a change, use **Run workflow** on the CI page. Pushing a tag such as `v1.1.0` also
+  builds it.
 * **On a Windows PC.** Run `scripts\build-windows.ps1`. The installer appears in `frontend\release\`.
 
 **Installing.** Double-click the `.exe`. It installs for the current user, with no administrator rights

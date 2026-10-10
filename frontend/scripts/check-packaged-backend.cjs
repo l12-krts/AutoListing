@@ -1,0 +1,53 @@
+// After `npm run dist`: starts the backend bundled in the unpacked app (release/*-unpacked/resources/
+// backend-bin) and waits for /api/health, so a broken freeze fails the build instead of the user.
+const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const http = require("node:http");
+const os = require("node:os");
+const path = require("node:path");
+
+const release = path.resolve(__dirname, "..", "release");
+const name = process.platform === "win32" ? "autolisting-backend.exe" : "autolisting-backend";
+const exe = fs
+  .readdirSync(release)
+  .filter((d) => d.endsWith("-unpacked"))
+  .map((d) => path.join(release, d, "resources", "backend-bin", name))
+  .find((p) => fs.existsSync(p));
+if (!exe) {
+  console.error(`No bundled backend found under ${release}/*-unpacked/resources/backend-bin.`);
+  process.exit(1);
+}
+
+const port = 8799;
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "autolisting-check-"));
+const child = spawn(exe, ["--port", String(port)], {
+  env: { ...process.env, AUTOLISTING_DATA_DIR: dataDir },
+  stdio: "inherit",
+  windowsHide: true,
+});
+
+const health = () =>
+  new Promise((resolve) => {
+    const req = http.get(`http://127.0.0.1:${port}/api/health`, (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () => resolve(res.statusCode === 200 && body.includes('"ok":true')));
+    });
+    req.on("error", () => resolve(false));
+    req.setTimeout(2000, () => req.destroy());
+  });
+
+(async () => {
+  for (let i = 0; i < 90; i++) {
+    if (child.exitCode !== null) break;
+    if (await health()) {
+      console.log(`Bundled backend answered /api/health: ${exe}`);
+      child.kill();
+      process.exit(0);
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  console.error(`Bundled backend did not answer /api/health: ${exe}`);
+  child.kill();
+  process.exit(1);
+})();

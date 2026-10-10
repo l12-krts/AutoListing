@@ -15,7 +15,9 @@
     "app": "npm run build && electron .",
     "app:dev": "concurrently -k -n vite,electron \"vite\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
     "dist": "npm run build && npm run freeze-backend && electron-builder",
-    "freeze-backend": "node scripts/freeze-backend.cjs"
+    "freeze-backend": "node scripts/freeze-backend.cjs",
+    "check:i18n": "node scripts/check-i18n.cjs",
+    "check:package": "node scripts/check-packaged-backend.cjs"
   },
   "build": {
     "appId": "gr.reactestate.autolisting",

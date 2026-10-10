@@ -48,9 +48,15 @@ Packaging: `npm run dist` runs `scripts/freeze-backend.cjs`, which builds `backe
 with PyInstaller into `backend/dist/autolisting-backend/`. electron-builder ships it as
 `resources/backend-bin/`, and `electron/main.cjs` starts that executable in the installed app (Python
 `run.py` is only used when running from the repo). `node_modules` is left out of the package because Vite
-already bundles the UI. The Windows installer (NSIS, per-user) is built by `scripts/build-windows.ps1` or
-the **Windows installer** GitHub Actions workflow (`workflow_dispatch`, `v*` tags), and the result is the
-`AutoListing-Windows-installer` artifact. Windows binaries must be built on Windows (PyInstaller does not
+already bundles the UI. CI (`.github/workflows/ci.yml`) runs on every push to `main`, every PR, `v*` tags and manual dispatch.
+* **checks** (Ubuntu): pytest, `npm run build` (tsc + vite) and `npm run check:i18n`, which fails on a
+  `t()` text with no Greek or an unused Greek entry.
+* **package** (Windows and Linux): runs pytest, builds the installer (NSIS `.exe` / AppImage), and runs
+  `npm run check:package` to confirm the bundled backend answers `/api/health`.
+* The installers are the `AutoListing-Windows-installer` / `AutoListing-Linux-AppImage` artifacts.
+
+`scripts/build-windows.ps1` builds the Windows installer locally. The repo is private, so Windows CI
+minutes count double; superseded runs are cancelled. Windows binaries must be built on Windows (PyInstaller does not
 cross-compile). The app icon is `frontend/electron/icon.png`, rendered from `public/icon.svg`.
 
 Use `AUTOLISTING_DATA_DIR=<tmp>` when experimenting so the real `~/.autolisting` (settings, ledger,
