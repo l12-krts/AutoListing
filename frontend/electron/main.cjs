@@ -1,6 +1,6 @@
 // AutoListing desktop shell: starts the Python backend on a free local port,
 // waits for it to answer, then opens the React UI pointed at it.
-const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require("electron");
 const { spawn, execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -8,6 +8,7 @@ const net = require("node:net");
 const path = require("node:path");
 
 const isWin = process.platform === "win32";
+const isMac = process.platform === "darwin";
 let backend = null;
 let backendLog = "";
 let mainWindow = null;
@@ -147,7 +148,16 @@ ipcMain.on("open-external", (_e, url) => {
   if (typeof url === "string" && /^https?:\/\//.test(url)) shell.openExternal(url);
 });
 
-app.whenReady().then(createWindow);
+// No File/Edit/View/Window bar in the window. macOS keeps a minimal app + Edit menu in the system
+// bar, because there copy/paste and Quit shortcuts only work through the menu.
+function setMenu() {
+  Menu.setApplicationMenu(isMac ? Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }]) : null);
+}
+
+app.whenReady().then(() => {
+  setMenu();
+  return createWindow();
+});
 app.on("window-all-closed", () => app.quit());
 app.on("before-quit", stopBackend);
 process.on("exit", stopBackend);
