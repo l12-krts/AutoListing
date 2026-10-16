@@ -55,6 +55,7 @@ already bundles the UI. CI (`.github/workflows/ci.yml`) runs on every push to `m
   `npm run check:package` to confirm the bundled backend answers `/api/health`.
 * The installers are the `AutoListing-Windows-installer` / `AutoListing-Linux-AppImage` artifacts.
 
+`scripts\build-windows.bat` (double-click; CRLF line endings, kept by `.gitattributes`) or
 `scripts/build-windows.ps1` builds the Windows installer locally. The repo is private, so Windows CI
 minutes count double; superseded runs are cancelled. Windows binaries must be built on Windows (PyInstaller does not
 cross-compile). The app icon is `frontend/electron/icon.png`, rendered from `public/icon.svg`.

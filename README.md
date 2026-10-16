@@ -132,7 +132,10 @@ It contains everything, so they don't need Python, Node.js or the project folder
 
   To build without a change, use **Run workflow** on the CI page. Pushing a tag such as `v1.1.0` also
   builds it.
-* **On a Windows PC.** Run `scripts\build-windows.ps1`. The installer appears in `frontend\release\`.
+* **On a Windows PC.** Double-click `scripts\build-windows.bat` (it needs Python 3.10+, Node.js 20+ and
+  an internet connection on that PC). It installs what the build needs, builds the installer, checks it,
+  and opens `frontend\release\`, where the `.exe` is. `scripts\build-windows.ps1` does the same from
+  PowerShell.
 
 **Installing.** Double-click the `.exe`. It installs for the current user, with no administrator rights
 needed, and adds a Start-menu and desktop shortcut. The installer isn't code-signed, so Windows may show
