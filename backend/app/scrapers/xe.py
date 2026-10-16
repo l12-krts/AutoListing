@@ -195,6 +195,11 @@ class XeScraper(BaseScraper):
         if criteria.category != "land":
             pairs.append(("minimum_construction_year", criteria.year_min))
         params += [(k, str(v)) for k, v in pairs if v not in (None, "", 0)]
+        if criteria.posted_within_days:
+            # xe's "Ηλικία αγγελίας" filter (any number of days). It counts from the ad's last
+            # publication, which is never before its creation, so it never drops a wanted ad; the
+            # exact creation date is checked on each ad afterwards.
+            params.append(("publication_age", str(criteria.posted_within_days)))
         # Newest first: the most useful ads come first, and "ad posted" searches can stop early.
         params += [("sorting", "create_desc"), ("page", str(page))]
         return f"{BASE}/property/results?{urlencode(params)}"

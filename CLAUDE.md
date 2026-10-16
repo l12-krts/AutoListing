@@ -130,8 +130,11 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   private = `is_commercial == false` (the site's own private filter is paywalled). xe returns
   neighbouring areas too, so `in_area` filters them by address. Result rows have `levels` (floor) and a
   relative `date` ("πριν από 3 ημέρες", never older than the creation), used to filter and to stop
-  early. Detail `creation_date` = "9 Οκτωβρίου 2026". `minimum_level` / `system_age` exist but are
-  unverified, so floor/date filters run client-side. Phone: `/services/property_contact_details/<id>`.
+  early. Detail `creation_date` = "9 Οκτωβρίου 2026". The "Ad posted" filter is sent as
+  `publication_age=<days>` (xe's "Ηλικία αγγελίας", any number of days, counted from the ad's last
+  publication, so a superset of "created within"): 24 h in Χαλάνδρι = 61 ads / 2 pages instead of 132
+  pages. `system_age` does nothing. `minimum_level` is unverified, so the floor filter runs client-side.
+  Phone: `/services/property_contact_details/<id>`.
   A removed ad gives 404 (or redirects to results): `ListingGoneError`, skipped quietly.
 * **xe.gr reCAPTCHA** (`app/captcha.py`, `HumanCheck`): on a 403/429, `XeScraper._pass_human_check` opens
   the refused page (results JSON → its HTML page) in the window. If it holds a reCAPTCHA v2 widget,
