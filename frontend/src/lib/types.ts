@@ -167,7 +167,15 @@ export interface JobSnapshot {
   warnings: AppErrorInfo[];
   summary: Record<string, number | boolean>;
   test_run: boolean;
+  attention?: Attention | null;
   event_count: number;
+}
+
+/** Something the user has to do right now, e.g. answer a site's "are you a person?" check. */
+export interface Attention {
+  site: string;
+  title: Text;
+  message: Text;
 }
 
 export interface LogEntry {
@@ -180,7 +188,8 @@ export interface LogEntry {
 export interface JobEvent {
   seq: number;
   time: string;
-  type: "step" | "listing" | "warning" | "error" | "state" | "log";
+  type: "step" | "listing" | "warning" | "error" | "state" | "log" | "attention";
+  attention?: Attention | null;
   step?: Step;
   listing?: Listing;
   warning?: AppErrorInfo;

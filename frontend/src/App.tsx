@@ -172,6 +172,7 @@ export default function App() {
         startedAt={job.snapshot?.created_at}
         onCancel={cancel}
         cancelling={cancelling}
+        attention={job.attention}
       />
     );
   } else if (state === "submitting") {

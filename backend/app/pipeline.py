@@ -93,6 +93,8 @@ class Job:
         self.thread: Optional[threading.Thread] = None
         self.summary: dict = {}
         self.test_run = False
+        # Something the user has to do now (e.g. answer a site's reCAPTCHA): {"site", "title", "message"}.
+        self.attention: Optional[dict] = None
 
     # -- events -------------------------------------------------------------------------
     def emit(self, type_: str, **data) -> None:
@@ -125,6 +127,12 @@ class Job:
             self.warnings.append(data)
         self.emit("warning", warning=data)
 
+    def notice(self, site: str, title: Optional[Text], message: Optional[Text]) -> None:
+        """Show (or with ``title=None`` clear) a notice the user has to act on."""
+        with self.lock:
+            self.attention = {"site": site, "title": title, "message": message} if title else None
+        self.emit("attention", attention=self.attention)
+
     def fail(self, err: AppError) -> None:
         with self.lock:
             self.error = err.to_dict()
@@ -149,6 +157,7 @@ class Job:
                 "warnings": self.warnings,
                 "summary": self.summary,
                 "test_run": self.test_run,
+                "attention": self.attention,
                 "event_count": len(self.events),
             }
 
@@ -268,7 +277,8 @@ def run_search(job: Job, ledger: Ledger) -> None:
         # 3. Scraping, site by site
         for source in sources:
             job.step(source, "running", L("Opening the website…", "Άνοιγμα του site…"))
-            scraper = SCRAPERS[source](browser, _reporter(job, source))
+            scraper = SCRAPERS[source](browser, _reporter(job, source),
+                                       notify=lambda title, message, source=source: job.notice(source, title, message))
             try:
                 scraper.open()
                 summaries = scraper.search(criteria)

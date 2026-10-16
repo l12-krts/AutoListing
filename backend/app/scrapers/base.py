@@ -15,9 +15,15 @@ from ..models import Area, SearchCriteria
 
 # report(message, current, total)
 Reporter = Callable[[Text, Optional[int], Optional[int]], None]
+# notify(title, message): a notice the user has to act on; notify(None, None) clears it.
+Notifier = Callable[[Optional[Text], Optional[Text]], None]
 
 
 def _noop(message: Text, current: Optional[int] = None, total: Optional[int] = None) -> None:
+    pass
+
+
+def _no_notice(title: Optional[Text], message: Optional[Text]) -> None:
     pass
 
 
@@ -29,9 +35,11 @@ class BaseScraper:
     # How long to wait (seconds) each time the site blocks us before giving up.
     block_waits = (60, 120, 240)
 
-    def __init__(self, browser: BrowserSession, report: Reporter = _noop, logger: Optional[logging.Logger] = None):
+    def __init__(self, browser: BrowserSession, report: Reporter = _noop, logger: Optional[logging.Logger] = None,
+                 notify: Notifier = _no_notice):
         self.browser = browser
         self.report = report
+        self.notify = notify
         self.log = logger or logging.getLogger(f"autolisting.{self.name}")
         self._last_request = 0.0
         self.blocked_waits_used = 0

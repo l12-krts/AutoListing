@@ -4,5 +4,10 @@ pydantic>=2.7
 httpx>=0.27
 selenium>=4.25
 undetected-chromedriver==3.5.5
+# xe.gr's "are you human" check: clicks the reCAPTCHA and answers its audio challenge
+selenium-recaptcha-solver==1.9.1
+# pydub / SpeechRecognition (used by the solver) import audioop and aifc, removed in Python 3.13
+audioop-lts; python_version >= "3.13"
+standard-aifc; python_version >= "3.13"
 setuptools>=70
 pytest>=8
