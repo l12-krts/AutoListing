@@ -272,7 +272,42 @@ class BrowserSession:
                 self.driver.minimize_window()
         with contextlib.suppress(Exception):
             self.driver.execute_cdp_cmd("Network.enable", {})
-            self.driver.execute_cdp_cmd("Network.setBlockedURLs", {"urls": BLOCKED_URL_PATTERNS})
+        self.set_resource_blocking(True)
+
+    def set_resource_blocking(self, on: bool) -> None:
+        """Skip ads, trackers and images (on by default). Off while a page needs them, e.g. a reCAPTCHA."""
+        with contextlib.suppress(Exception):
+            self.driver.execute_cdp_cmd("Network.setBlockedURLs", {"urls": BLOCKED_URL_PATTERNS if on else []})
+
+    # -- window (normally hidden) --
+    @property
+    def can_show_window(self) -> bool:
+        """False when Chrome runs on the invisible virtual display (Linux without a desktop)."""
+        return self.driver is not None and self.display is None
+
+    def show_window(self) -> None:
+        """Bring the window on screen and to the front, for something only a person can do."""
+        steps = [
+            lambda: self.driver.set_window_rect(x=60, y=40, width=1100, height=820),
+            lambda: self.driver.execute_cdp_cmd("Page.bringToFront", {}),
+        ]
+        if platform.system() != "Darwin":
+            # Restoring a minimised window is what brings it in front of other apps on Windows.
+            steps.insert(0, self.driver.minimize_window)
+        for step in steps:  # each on its own: one failing (e.g. no window manager) must not skip the rest
+            try:
+                step()
+            except Exception as exc:  # noqa: BLE001
+                log.debug("Window step failed: %s", exc)
+
+    def hide_window(self) -> None:
+        if self.settings.show_browser or self.display is not None:
+            return
+        with contextlib.suppress(Exception):
+            if platform.system() == "Darwin":
+                self.driver.minimize_window()
+            else:
+                self.driver.set_window_rect(x=-32000, y=-32000, width=1366, height=900)
 
     def close(self) -> None:
         if self.driver is not None:

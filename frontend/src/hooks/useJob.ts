@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, subscribeJob } from "../lib/api";
-import type { AppErrorInfo, JobEvent, JobSnapshot, Listing, LogEntry, Step } from "../lib/types";
+import type { AppErrorInfo, Attention, JobEvent, JobSnapshot, Listing, LogEntry, Step } from "../lib/types";
 
 export interface LiveJob {
   snapshot: JobSnapshot | null;
@@ -28,6 +28,7 @@ export function useJob(
   const [order, setOrder] = useState<string[]>([]);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [warnings, setWarnings] = useState<AppErrorInfo[]>([]);
+  const [attention, setAttention] = useState<Attention | null>(null);
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
 
@@ -67,6 +68,9 @@ export function useJob(
           prev ? { ...prev, state: event.state || prev.state, summary: event.summary || prev.summary } : prev,
         );
         break;
+      case "attention":
+        setAttention(event.attention || null);
+        break;
       case "log":
         setLogs((prev) => {
           const next = [...prev, { time: event.time, level: event.level || "INFO", logger: event.logger || "", message: event.message || "" }];
@@ -83,6 +87,7 @@ export function useJob(
     setOrder([]);
     setLogs([]);
     setWarnings([]);
+    setAttention(null);
     if (!jobId) return;
     let unsubscribe: (() => void) | undefined;
     let cancelled = false;
@@ -91,6 +96,7 @@ export function useJob(
       .then((snap) => {
         if (cancelled) return;
         setSnapshot(snap);
+        setAttention(snap.attention || null);
         unsubscribe = subscribeJob(jobId, apply);
       })
       .catch((err) => {
@@ -115,6 +121,7 @@ export function useJob(
     listings: order.map((uid) => listings[uid]).filter(Boolean),
     logs,
     warnings,
+    attention,
     updateListing,
   };
 }

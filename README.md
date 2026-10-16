@@ -82,6 +82,10 @@ Common cases:
   everything found until then is kept, together with the other site's results, and you can search
   again in 10–15 minutes. xe.gr is the stricter one: several big searches in a row can trigger it, and
   the **Ad posted** filter helps a lot because far fewer pages are read.
+* **"xe.gr wants to check you're a person."** xe.gr showed its "I'm not a robot" check (reCAPTCHA).
+  The app answers it by itself first. When that does not work, the Chrome window comes up: tick the
+  box (and answer the pictures if asked) and the search continues on its own. If nobody answers within
+  3 minutes, the app goes back to waiting as above.
 * **"Could not sign in to the CRM."** Check the username and password in **Settings**.
 * **"Google Chrome was not found."** Install Chrome, or set its location in **Settings → Advanced**
   (visible in developer mode).

@@ -1,5 +1,6 @@
 // After `npm run dist`: starts the backend bundled in the unpacked app (release/*-unpacked/resources/
 // backend-bin) and waits for /api/health, so a broken freeze fails the build instead of the user.
+// Also requires `captcha_solver: true` (the xe.gr reCAPTCHA solver and its FLAC encoder were bundled).
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -31,18 +32,29 @@ const health = () =>
     const req = http.get(`http://127.0.0.1:${port}/api/health`, (res) => {
       let body = "";
       res.on("data", (c) => (body += c));
-      res.on("end", () => resolve(res.statusCode === 200 && body.includes('"ok":true')));
+      res.on("end", () => {
+        try {
+          resolve(res.statusCode === 200 ? JSON.parse(body) : null);
+        } catch {
+          resolve(null);
+        }
+      });
     });
-    req.on("error", () => resolve(false));
+    req.on("error", () => resolve(null));
     req.setTimeout(2000, () => req.destroy());
   });
 
 (async () => {
   for (let i = 0; i < 90; i++) {
     if (child.exitCode !== null) break;
-    if (await health()) {
-      console.log(`Bundled backend answered /api/health: ${exe}`);
+    const info = await health();
+    if (info?.ok) {
       child.kill();
+      if (!info.captcha_solver) {
+        console.error(`Bundled backend runs, but the reCAPTCHA solver is missing or broken: ${exe}`);
+        process.exit(1);
+      }
+      console.log(`Bundled backend answered /api/health (reCAPTCHA solver ready): ${exe}`);
       process.exit(0);
     }
     await new Promise((r) => setTimeout(r, 1000));

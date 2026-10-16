@@ -130,9 +130,24 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   private = `is_commercial == false` (the site's own private filter is paywalled). xe returns
   neighbouring areas too, so `in_area` filters them by address. Result rows have `levels` (floor) and a
   relative `date` ("πριν από 3 ημέρες", never older than the creation), used to filter and to stop
-  early. Detail `creation_date` = "9 Οκτωβρίου 2026". `minimum_level` / `system_age` exist but are
-  unverified, so floor/date filters run client-side. Phone: `/services/property_contact_details/<id>`.
+  early. Detail `creation_date` = "9 Οκτωβρίου 2026". The "Ad posted" filter is sent as
+  `publication_age=<days>` (xe's "Ηλικία αγγελίας", any number of days, counted from the ad's last
+  publication, so a superset of "created within"): 24 h in Χαλάνδρι = 61 ads / 2 pages instead of 132
+  pages. `system_age` does nothing. `minimum_level` is unverified, so the floor filter runs client-side.
+  Phone: `/services/property_contact_details/<id>`.
   A removed ad gives 404 (or redirects to results): `ListingGoneError`, skipped quietly.
+* **xe.gr reCAPTCHA** (`app/captcha.py`, `HumanCheck`): on a 403/429, `XeScraper._pass_human_check` opens
+  the refused page (results JSON → its HTML page) in the window. If it holds a reCAPTCHA v2 widget,
+  `selenium_recaptcha_solver` (pinned `==1.9.1`; we override its private `_solve_audio_challenge`) ticks
+  the box and answers the audio challenge: Chrome decodes the MP3 (Web Audio, so no ffmpeg), Google
+  speech recognition transcribes it in the widget's `hl` language, then English. If that fails, the
+  window is shown (`BrowserSession.show_window`), the UI shows the job's `attention` notice and the user
+  has 3 minutes; then it falls back to the back-off. No widget (the plain "No robots allowed!" 403) →
+  back-off as before. At most 3 checks per search; no manual prompt on Xvfb (`can_show_window`).
+  Images are unblocked during a check (`set_resource_blocking`). The frozen backend keeps only this
+  platform's FLAC encoder from SpeechRecognition (not its 40 MB model); `/api/health` reports
+  `captcha_solver` and `npm run check:package` requires it. The solver pins Selenium 4.35 and
+  requests < 2.33; Python 3.13+ needs `audioop-lts` / `standard-aifc` (in requirements.txt).
 * **spitogatos.gr**: Reese84 challenge on `/`, then work from `/robots.txt` with in-page `fetch` to
   `/n_api/v1/properties/search-results` (30/page) and `/n_api/v1/properties/<id>` (includes the
   `enquirer` = owner name/phone/e-mail). Private = no `agent_id` and an `enquirerId`. Send

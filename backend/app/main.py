@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from . import __version__
 from .browser import chrome_major_version, find_chrome
+from .captcha import solver_ready
 from .config import settings_store
 from .entry.crm import CRMClient
 from .errors import AppError, wrap_exception
@@ -50,7 +51,7 @@ async def unexpected_error_handler(_: Request, exc: Exception):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version": __version__}
+    return {"ok": True, "version": __version__, "captcha_solver": solver_ready()}
 
 
 @app.get("/api/meta")

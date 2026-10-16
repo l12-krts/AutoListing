@@ -1,10 +1,10 @@
-import { Button, Card } from "@heroui/react";
+import { Alert, Button, Card } from "@heroui/react";
 import { ImageOff, Square } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { elapsed, formatPrice } from "../lib/format";
 import { useT } from "../lib/i18n";
-import type { Listing, Step } from "../lib/types";
+import type { Attention, Listing, Step } from "../lib/types";
 import { StepList } from "./StepList";
 
 interface Props {
@@ -16,6 +16,8 @@ interface Props {
   startedAt?: string;
   onCancel: () => void;
   cancelling: boolean;
+  /** Something the user has to do now, e.g. answer a site's check (shown above the steps). */
+  attention?: Attention | null;
 }
 
 function MiniListing({ listing }: { listing: Listing }) {
@@ -50,7 +52,7 @@ function MiniListing({ listing }: { listing: Listing }) {
   );
 }
 
-export function RunView({ title, feedLabel, feedHint, steps, listings, startedAt, onCancel, cancelling }: Props) {
+export function RunView({ title, feedLabel, feedHint, steps, listings, startedAt, onCancel, cancelling, attention }: Props) {
   const [, tick] = useState(0);
   useEffect(() => {
     const t = window.setInterval(() => tick((n) => n + 1), 1000);
@@ -88,6 +90,19 @@ export function RunView({ title, feedLabel, feedHint, steps, listings, startedAt
               </p>
             </div>
           </div>
+          <AnimatePresence>
+            {attention && (
+              <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
+                <Alert status="warning">
+                  <Alert.Indicator />
+                  <Alert.Content>
+                    <Alert.Title>{tx(attention.title)}</Alert.Title>
+                    <Alert.Description>{tx(attention.message)}</Alert.Description>
+                  </Alert.Content>
+                </Alert>
+              </motion.div>
+            )}
+          </AnimatePresence>
           <StepList steps={steps} />
           <div>
             <Button variant="danger-soft" size="sm" onPress={onCancel} isPending={cancelling}>

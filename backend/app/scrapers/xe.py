@@ -17,6 +17,7 @@ import re
 from typing import Optional
 from urllib.parse import urlencode
 
+from ..captcha import HumanCheck
 from ..errors import AppError, ListingGoneError, SiteBlockedError, SiteError
 from ..i18n import L
 from ..models import Area, SearchCriteria
@@ -68,6 +69,7 @@ class XeScraper(BaseScraper):
     block_waits = (60, 120, 240, 300)
 
     def open(self) -> None:
+        self.human_check = HumanCheck(self.browser, self.label, self.report, self.notify, self.log)
         self.browser.bootstrap = self._bootstrap
         self._bootstrap()
 
@@ -77,7 +79,8 @@ class XeScraper(BaseScraper):
     # -- helpers ------------------------------------------------------------------------
     def _request(self, url: str, headers: dict, accept) -> Optional["object"]:
         """Paced request with retries. ``accept(res)`` decides if a response is usable.
-        403/429 means xe's firewall is rate-limiting us: wait it out, then continue."""
+        403/429 means xe's firewall is rate-limiting us: pass its "are you a person?" check if it
+        shows one, otherwise wait it out, then continue."""
         transient = 0
         while True:
             self.browser.check_cancel()
@@ -86,6 +89,8 @@ class XeScraper(BaseScraper):
             if accept(res):
                 return res
             if res.status in (403, 429):
+                if self._pass_human_check(url):
+                    continue
                 if not self.wait_while_blocked():
                     raise SiteBlockedError("xe.gr", details=f"HTTP {res.status} for {url}")
                 self._bootstrap()
@@ -95,6 +100,24 @@ class XeScraper(BaseScraper):
             if transient >= 3:
                 return None
             self.browser.pause(2.0 * transient)
+
+    def _pass_human_check(self, url: str) -> bool:
+        """Open the refused page in the window: when xe shows its reCAPTCHA check there, answer it
+        (automatically, else by the user) and return True so the request is retried."""
+        human = getattr(self, "human_check", None)
+        if human is None or human.attempts >= human.max_attempts:
+            return False
+        page = url.replace("/property/results/map_search?", "/property/results?", 1)
+        if "/services/" in page:  # JSON services have no page of their own
+            page = f"{BASE}/property/"
+        try:
+            self.browser.goto(page)
+        except AppError:
+            raise
+        except Exception as exc:  # noqa: BLE001 (the page did not load: treat it as a plain block)
+            self.log.warning("Could not open %s to look for a check: %s", page, str(exc).splitlines()[0] if str(exc) else repr(exc))
+            return False
+        return human.pass_check()
 
     def _get_html(self, url: str, ad: bool = False) -> str:
         """A page with xe's embedded JSON. ``ad=True`` is one ad's page: a removed ad or one
@@ -172,6 +195,11 @@ class XeScraper(BaseScraper):
         if criteria.category != "land":
             pairs.append(("minimum_construction_year", criteria.year_min))
         params += [(k, str(v)) for k, v in pairs if v not in (None, "", 0)]
+        if criteria.posted_within_days:
+            # xe's "Ηλικία αγγελίας" filter (any number of days). It counts from the ad's last
+            # publication, which is never before its creation, so it never drops a wanted ad; the
+            # exact creation date is checked on each ad afterwards.
+            params.append(("publication_age", str(criteria.posted_within_days)))
         # Newest first: the most useful ads come first, and "ad posted" searches can stop early.
         params += [("sorting", "create_desc"), ("page", str(page))]
         return f"{BASE}/property/results?{urlencode(params)}"

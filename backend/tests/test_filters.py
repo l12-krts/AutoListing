@@ -111,7 +111,14 @@ def test_xe_search_filters_on_the_results_and_stops_at_old_ads():
     assert [f["id"] for f in found] == ["ad-1", "ad-4"]
     result_urls = [u for u in browser.urls if "map_search" in u]
     assert len(result_urls) == 2
-    assert parse_qs(urlparse(result_urls[0]).query)["sorting"] == ["create_desc"]
+    query = parse_qs(urlparse(result_urls[0]).query)
+    assert query["sorting"] == ["create_desc"]
+    assert query["publication_age"] == ["7"]  # xe filters by age itself: 24 h is ~2 pages, not ~130
+
+
+def test_xe_sends_no_age_filter_without_a_date_limit():
+    url = XeScraper(FakeBrowser(lambda u: (200, {}))).build_url(SearchCriteria(areas=[AREA]), "PLACE", 1)
+    assert "publication_age" not in parse_qs(urlparse(url).query)
 
 
 def test_xe_block_keeps_the_ads_found_so_far():

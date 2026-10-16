@@ -5,6 +5,8 @@
 #
 # `npm run dist` in frontend/ does this automatically (frontend/scripts/freeze-backend.cjs).
 
+import sys
+
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 hiddenimports = (
@@ -21,6 +23,22 @@ a = Analysis(
     excludes=["pytest", "_pytest", "tkinter"],
     noarchive=False,
 )
+
+# SpeechRecognition (used to answer xe.gr's reCAPTCHA) ships a 40 MB offline speech model we don't use
+# and FLAC encoders for every platform: keep only this platform's encoder.
+_FLAC = {"win32": "flac-win32.exe", "darwin": "flac-mac"}.get(sys.platform, "flac-linux-x86_64")
+
+
+def _keep(dest):
+    dest = dest.replace("\\", "/")
+    if not dest.startswith("speech_recognition/"):
+        return True
+    name = dest.split("/", 1)[1]
+    return not name.startswith("pocketsphinx-data") and (not name.startswith("flac-") or name == _FLAC)
+
+
+a.datas = [d for d in a.datas if _keep(d[0])]
+a.binaries = [b for b in a.binaries if _keep(b[0])]  # PyInstaller files the encoders as binaries
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
