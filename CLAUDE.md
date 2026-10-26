@@ -120,6 +120,17 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
 * **Chrome build**: the Playwright Chromium 141 in some containers crashes ~30% of the time under Xvfb
   on these sites. Chrome / Chrome for Testing 147 is stable. Point `AUTOLISTING_CHROME_PATH` at a real
   Chrome. The app passes `version_main` from the detected Chrome version.
+* **One Chrome per profile.** A Chrome left running on `~/.autolisting/chrome-profile` (e.g. from a start
+  that failed half-way) makes every new launch hand off to it and exit, and the driver then fails after
+  ~60 s ("cannot connect to chrome" / `SessionNotCreatedException`). `kill_leftover_chrome()` (psutil)
+  kills processes whose command line has our profile path (never the user's own Chrome) before each
+  start, after a failed start and on close. `start()` tries twice, and on a driver/browser version
+  mismatch it retries with "Current browser version is N".
+* ChromeDriver is downloaded once per Chrome major into `~/.autolisting/chromedriver/<major>/` and passed as
+  `driver_executable_path` (uc patches it on first use). Left to itself uc deletes and re-downloads it on
+  every start with no timeout, and on Windows antivirus re-scans the new .exe / a stale driver locks it.
+* On Windows the Chrome version comes from chrome.exe's version resource. The newest version folder
+  next to it can be an update still waiting for a restart.
 * undetected-chromedriver pipes Chrome's stdout/stderr and never reads them; `browser.py` redirects
   them to `~/.autolisting/logs/chrome.log`. Don't inject document-start scripts on spitogatos (crashes).
 * Headless gets 403 on spitogatos, so the window is real but hidden (off-screen / Xvfb / minimised on mac).

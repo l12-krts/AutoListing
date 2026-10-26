@@ -43,7 +43,7 @@ function findPython(dir) {
   for (const candidate of candidates) {
     if (candidate.includes(path.sep) && !fs.existsSync(candidate)) continue;
     try {
-      execFileSync(candidate, ["-c", "import fastapi, undetected_chromedriver"], { stdio: "ignore", timeout: 20000 });
+      execFileSync(candidate, ["-c", "import fastapi, undetected_chromedriver, psutil"], { stdio: "ignore", timeout: 20000 });
       return candidate;
     } catch {
       /* try the next one */
