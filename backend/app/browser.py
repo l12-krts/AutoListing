@@ -158,7 +158,6 @@ def chrome_major_version(path: str) -> Optional[int]:
 # --- ChromeDriver ------------------------------------------------------------------------
 
 DRIVERS_DIR = DATA_DIR / "chromedriver"
-PROFILE_DIR = DATA_DIR / "chrome-profile"
 _CFT_MILESTONES = ("https://googlechromelabs.github.io/chrome-for-testing/"
                    "latest-versions-per-milestone-with-downloads.json")
 _DRIVER_LOCK = threading.Lock()
@@ -217,13 +216,82 @@ def ensure_driver(major: Optional[int]) -> Optional[str]:
             return None
 
 
+# --- Chrome profile ----------------------------------------------------------------------
+
+# Every profile folder we use is named chrome-profile*. Normally it is chrome-profile; when that one
+# cannot be used any more, start() moves to a fresh chrome-profile-<time> and records its name here.
+PROFILE_DIR = DATA_DIR / "chrome-profile"
+_PROFILE_POINTER = DATA_DIR / "chrome-profile.txt"
+
+
+def current_profile() -> Path:
+    try:
+        name = _PROFILE_POINTER.read_text(encoding="utf-8").strip()
+    except OSError:
+        name = ""
+    if name.startswith(PROFILE_DIR.name) and Path(name).name == name:
+        return DATA_DIR / name
+    return PROFILE_DIR
+
+
+def fresh_profile() -> Path:
+    """Switch to a new, empty profile folder (the old one is removed now or on a later start)."""
+    profile = DATA_DIR / f"{PROFILE_DIR.name}-{time.strftime('%Y%m%d-%H%M%S')}"
+    profile.mkdir(parents=True, exist_ok=True)
+    _PROFILE_POINTER.write_text(profile.name, encoding="utf-8")
+    remove_old_profiles(keep=profile)
+    return profile
+
+
+def remove_old_profiles(keep: Path) -> None:
+    for path in DATA_DIR.glob(f"{PROFILE_DIR.name}*"):
+        if path.is_dir() and path != keep:
+            shutil.rmtree(path, ignore_errors=True)  # still locked → tried again on the next start
+
+
+def _windows_profile_owners(profile_key: str) -> list[int]:
+    """PIDs of the Chromes that own one of our profiles, found the way Chrome finds them itself.
+
+    Each Chrome makes a hidden "Chrome_MessageWindow" titled with its profile folder; a new Chrome
+    on the same folder sends its command line to that window's process and quits.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32")
+    user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+    user32.FindWindowExW.restype = wintypes.HWND
+    # InternalGetWindowText reads the stored title without sending a message (a hung Chrome can't block it)
+    user32.InternalGetWindowText.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.InternalGetWindowText.restype = ctypes.c_int
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    hwnd_message = wintypes.HWND(-3)
+
+    pids: list[int] = []
+    hwnd = None
+    buf = ctypes.create_unicode_buffer(32768)
+    for _ in range(500):
+        hwnd = user32.FindWindowExW(hwnd_message, hwnd, "Chrome_MessageWindow", None)
+        if not hwnd:
+            break
+        user32.InternalGetWindowText(hwnd, buf, len(buf))
+        if os.path.normcase(buf.value).startswith(profile_key):
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value:
+                pids.append(pid.value)
+    return pids
+
+
 def kill_leftover_chrome(profile: Path = PROFILE_DIR, drivers: Path = DRIVERS_DIR) -> int:
-    """Kill Chrome processes still running on our profile, and drivers started from our folder.
+    """Kill Chrome processes still running on our profile folders, and drivers started from our folder.
 
     Chrome allows one browser per profile folder. If one is left over (a start that failed half-way,
     a crashed backend), every new launch hands its window to that old process and exits, so the
     driver waits a minute for a DevTools port that never opens and fails with "cannot connect to
-    chrome". The user's own Chrome uses another profile and is never touched.
+    chrome". ``profile`` is a prefix: chrome-profile also covers chrome-profile-<time>. The user's
+    own Chrome uses another profile and is never touched.
     """
     try:
         import psutil
@@ -232,22 +300,33 @@ def kill_leftover_chrome(profile: Path = PROFILE_DIR, drivers: Path = DRIVERS_DI
         return 0
     profile_key = os.path.normcase(str(profile))
     drivers_key = os.path.normcase(str(drivers))
-    victims = []
-    for proc in psutil.process_iter(["name"]):
+    victims: dict[int, "psutil.Process"] = {}
+    if platform.system() == "Windows":
         try:
-            if proc.pid == os.getpid() or "chrom" not in (proc.info["name"] or "").lower():
-                continue
-            cmdline = os.path.normcase(" ".join(proc.cmdline()))
-            exe = os.path.normcase(proc.exe() or "")
-        except psutil.Error:
+            for pid in _windows_profile_owners(profile_key):
+                with contextlib.suppress(psutil.Error):
+                    victims[pid] = psutil.Process(pid)
+        except Exception:  # noqa: BLE001
+            log.debug("Looking up Chrome's profile windows failed", exc_info=True)
+    for proc in psutil.process_iter(["name"]):
+        if proc.pid == os.getpid() or proc.pid in victims or "chrom" not in (proc.info["name"] or "").lower():
             continue
-        if profile_key in cmdline or exe.startswith(drivers_key):
-            victims.append(proc)
-    for proc in victims:
+        try:
+            if profile_key in os.path.normcase(" ".join(proc.cmdline())):
+                victims[proc.pid] = proc
+                continue
+        except psutil.Error:
+            pass
+        try:
+            if os.path.normcase(proc.exe() or "").startswith(drivers_key):
+                victims[proc.pid] = proc
+        except psutil.Error:
+            pass
+    for proc in victims.values():
         with contextlib.suppress(psutil.Error):
             proc.kill()
     if victims:
-        psutil.wait_procs(victims, timeout=8)
+        psutil.wait_procs(list(victims.values()), timeout=8)
     return len(victims)
 
 
@@ -295,28 +374,36 @@ class _VirtualDisplay:
 
 
 _POPEN_LOCK = threading.Lock()
+# chrome.exe (Windows) and the macOS binary are the browser process itself, so its exit means Chrome
+# is gone. On Linux the "chrome" on PATH can be a wrapper script that exits early, so don't judge there.
+_QUITS_ON_HANDOFF = platform.system() in ("Windows", "Darwin")
 
 
 @contextlib.contextmanager
 def _chrome_output_to(log_path: Path):
     """undetected-chromedriver starts Chrome with stdout/stderr piped and never reads the
-    pipes. Redirect them to a log file instead so a chatty Chrome can never block."""
+    pipes. Redirect them to a log file instead so a chatty Chrome can never block.
+    Yields a dict that receives the started processes: ``"browser"`` and ``"driver"``."""
     log_path.parent.mkdir(parents=True, exist_ok=True)
     original = subprocess.Popen
     handle = open(log_path, "ab")
+    launched: dict = {}
 
     class _Popen(original):  # type: ignore[misc, valid-type]
         def __init__(self, args, *a, **kw):
-            if isinstance(args, (list, tuple)) and args and "chrom" in Path(str(args[0])).name.lower():
+            name = Path(str(args[0])).name.lower() if isinstance(args, (list, tuple)) and args else ""
+            if "chrom" in name:
                 kw["stdin"] = subprocess.DEVNULL
                 kw["stdout"] = handle
                 kw["stderr"] = handle
             super().__init__(args, *a, **kw)
+            if "chrom" in name:
+                launched["driver" if "driver" in name else "browser"] = self
 
     with _POPEN_LOCK:
         subprocess.Popen = _Popen  # type: ignore[misc]
         try:
-            yield
+            yield launched
         finally:
             subprocess.Popen = original  # type: ignore[misc]
             handle.close()
@@ -371,45 +458,56 @@ class BrowserSession:
             self.display = _VirtualDisplay()
             self.display.start()
 
-        PROFILE_DIR.mkdir(parents=True, exist_ok=True)
-        last: Optional[BaseException] = None
-        for attempt in range(1, 3):
+        profile = current_profile()
+        profile.mkdir(parents=True, exist_ok=True)
+        remove_old_profiles(keep=profile)
+        failures: list[str] = []
+        fresh = False
+        for attempt in range(1, 4):
             self.check_cancel()
             leftover = kill_leftover_chrome()
             if leftover:
                 log.warning("Closed %s Chrome process(es) left over on the AutoListing profile", leftover)
             driver_path = ensure_driver(self.chrome_version)
-            log.info("Starting Chrome %s (%s), driver %s, attempt %s", self.chrome_version or "?", self.chrome_path,
-                     driver_path or "from undetected-chromedriver", attempt)
+            log.info("Starting Chrome %s (%s), driver %s, profile %s, attempt %s", self.chrome_version or "?",
+                     self.chrome_path, driver_path or "from undetected-chromedriver", profile.name, attempt)
+            quit_code: dict = {}
             try:
-                with _chrome_output_to(DATA_DIR / "logs" / "chrome.log"):
-                    self.driver = uc.Chrome(
-                        options=self._options(uc),
-                        browser_executable_path=self.chrome_path,
-                        driver_executable_path=driver_path,
-                        version_main=self.chrome_version,
-                        user_data_dir=str(PROFILE_DIR),
-                        use_subprocess=True,
-                    )
+                self.driver = self._launch(uc, driver_path, profile, quit_code)
                 break
             except Exception as exc:  # noqa: BLE001
                 self.driver = None
-                last = exc
-                log.warning("Chrome did not start: %s", str(exc).strip().splitlines()[0] if str(exc).strip() else repr(exc))
-                # The Chrome it launched is still running and would hold the profile for the next try.
+                # The Chrome it launched may still be running and would hold the profile for the next try.
                 kill_leftover_chrome()
-                m = re.search(r"Current browser version is (\d+)", str(exc))
-                if m:
+                self.check_cancel()
+                text = str(exc).strip() or repr(exc)
+                note = f"Chrome quit right after launch (exit code {quit_code['browser']})" if "browser" in quit_code else ""
+                failures.append(f"attempt {attempt} (profile {profile.name}): {note + '; ' if note else ''}{text[:1500]}")
+                log.warning("Chrome did not start (attempt %s): %s%s", attempt, note + "; " if note else "",
+                            text.splitlines()[0])
+                m = re.search(r"Current browser version is (\d+)", text)
+                if m and int(m.group(1)) != self.chrome_version:
                     self.chrome_version = int(m.group(1))
-        else:
+                elif not fresh:
+                    # Something we cannot find or fix keeps this profile from opening (a hidden Chrome
+                    # holding it, a damaged profile): start over with an empty one. Only the sites'
+                    # cookies are lost.
+                    fresh = True
+                    profile = fresh_profile()
+                    log.warning("Switching to a fresh Chrome profile: %s", profile.name)
+                else:
+                    break
+        if self.driver is None:
+            details = f"chrome={self.chrome_path} version={self.chrome_version}\n" + "\n".join(failures)
+            log.error("Chrome could not be started:\n%s", details)
             raise BrowserError(
                 L("Chrome could not be started for searching.", "Το Chrome δεν ξεκίνησε για την αναζήτηση."),
-                details=f"chrome={self.chrome_path} version={self.chrome_version}\n{last!r}",
+                details=details,
                 hint=L("Close the app, wait a few seconds and try again. If it keeps happening, copy this error "
                        "and the file chrome.log from the AutoListing logs folder.",
                        "Κλείστε την εφαρμογή, περιμένετε λίγα δευτερόλεπτα και δοκιμάστε ξανά. Αν συνεχίζει, "
                        "αντιγράψτε αυτό το σφάλμα και το αρχείο chrome.log από τον φάκελο logs του AutoListing."),
-            ) from last
+            )
 
         self.driver.set_page_load_timeout(60)
         self.driver.set_script_timeout(90)
@@ -419,6 +517,40 @@ class BrowserSession:
         with contextlib.suppress(Exception):
             self.driver.execute_cdp_cmd("Network.enable", {})
         self.set_resource_blocking(True)
+
+    def _launch(self, uc, driver_path: Optional[str], profile: Path, quit_code: dict):
+        """One ``uc.Chrome()`` start. A watcher stops the driver as soon as there is no point waiting:
+        Chrome quit right after launch (it handed over to another Chrome on the same profile, or
+        crashed), or the user cancelled. Otherwise the driver would wait a minute for Chrome."""
+        done = threading.Event()
+        with _chrome_output_to(DATA_DIR / "logs" / "chrome.log") as launched:
+            def watch():
+                while not done.wait(0.5):
+                    browser, driver = launched.get("browser"), launched.get("driver")
+                    if browser is not None and "browser" not in quit_code and _QUITS_ON_HANDOFF:
+                        code = browser.poll()
+                        if code is not None:
+                            quit_code["browser"] = code
+                    if "browser" in quit_code or self.cancel.is_set():
+                        for proc in (driver, browser):
+                            if proc is not None and proc.poll() is None:
+                                with contextlib.suppress(Exception):
+                                    proc.kill()
+                        if driver is not None:
+                            return
+
+            threading.Thread(target=watch, name="chrome-start-watch", daemon=True).start()
+            try:
+                return uc.Chrome(
+                    options=self._options(uc),
+                    browser_executable_path=self.chrome_path,
+                    driver_executable_path=driver_path,
+                    version_main=self.chrome_version,
+                    user_data_dir=str(profile),
+                    use_subprocess=True,
+                )
+            finally:
+                done.set()
 
     def _options(self, uc):
         """Fresh options for each launch (undetected-chromedriver refuses to reuse them)."""

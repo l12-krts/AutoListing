@@ -120,12 +120,21 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
 * **Chrome build**: the Playwright Chromium 141 in some containers crashes ~30% of the time under Xvfb
   on these sites. Chrome / Chrome for Testing 147 is stable. Point `AUTOLISTING_CHROME_PATH` at a real
   Chrome. The app passes `version_main` from the detected Chrome version.
-* **One Chrome per profile.** A Chrome left running on `~/.autolisting/chrome-profile` (e.g. from a start
-  that failed half-way) makes every new launch hand off to it and exit, and the driver then fails after
-  ~60 s ("cannot connect to chrome" / `SessionNotCreatedException`). `kill_leftover_chrome()` (psutil)
-  kills processes whose command line has our profile path (never the user's own Chrome) before each
-  start, after a failed start and on close. `start()` tries twice, and on a driver/browser version
-  mismatch it retries with "Current browser version is N".
+* **One Chrome per profile.** A Chrome left running on our profile (e.g. from a start that failed
+  half-way, or after the window was shown for an xe.gr check) makes every new launch hand off to it and
+  exit (silently, exit code 0, no "DevTools listening" in chrome.log), and the driver then fails after
+  ~60 s ("cannot connect to chrome" / `SessionNotCreatedException`). This broke a Windows install for days.
+  * `kill_leftover_chrome()` (psutil) kills processes whose command line has our profile path, plus on
+    Windows the owner of Chrome's hidden `Chrome_MessageWindow` titled with that path (how Chrome itself
+    finds the holder). Never the user's own Chrome. Runs before each start, after a failed start, on close.
+  * `_launch()` watches the start: on Windows/macOS, if Chrome exits right away, or the user cancels, it
+    kills the driver so the attempt fails in under a second instead of after a minute.
+  * `start()` retries up to 3 times: on a driver/browser version mismatch with "Current browser version
+    is N"; otherwise once with a fresh, empty profile `chrome-profile-<time>` (name kept in
+    `chrome-profile.txt`; old `chrome-profile*` folders are deleted when no longer locked). Only the
+    sites' cookies are lost. Each failure's full text goes to backend.log.
+* `DEPRECATED_ENDPOINT` / `PHONE_REGISTRATION_ERROR` / updater "named pipe" lines in chrome.log are
+  Chrome's own background services and harmless.
 * ChromeDriver is downloaded once per Chrome major into `~/.autolisting/chromedriver/<major>/` and passed as
   `driver_executable_path` (uc patches it on first use). Left to itself uc deletes and re-downloads it on
   every start with no timeout, and on Windows antivirus re-scans the new .exe / a stale driver locks it.
