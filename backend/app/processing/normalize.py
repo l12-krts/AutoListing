@@ -155,20 +155,29 @@ def split_area(text: Optional[str]) -> tuple[Optional[str], Optional[str]]:
     return text.strip() or None, None
 
 
+_ZIP_RE = _re.compile(r"\b(\d{3})\s?(\d{2})\b")
+
+
 def parse_address(text: Optional[str]) -> dict:
-    """'Οδυσσέως 12, 152 38 Χαλάνδρι' -> street/no/zip."""
+    """'Οδυσσέως 12, 152 38 Χαλάνδρι' / 'Οδυσσέως, 12' / 'Οδυσσέως, 12 152 38 Χαλάνδρι' -> street/no/zip."""
     out: dict = {}
     if not text:
         return out
-    zip_m = _re.search(r"\b(\d{3})\s?(\d{2})\b", text)
+    zip_m = _ZIP_RE.search(text)
     if zip_m:
         out["zipcode"] = zip_m.group(1) + zip_m.group(2)
-    first = text.split(",")[0].strip()
+    parts = [p.strip() for p in text.split(",")]
+    first = parts[0]
     if first and not _re.match(r"^\d{3}\s?\d{2}", first):
         no = _re.search(r"\s(\d+[Α-Ωα-ωA-Za-z]?)$", first)
         if no:
             out["street_no"] = no.group(1)
             first = first[: no.start()].strip()
+        elif len(parts) > 1:
+            # The number can follow the comma, before the postcode: 'Χίου, 12' / 'Χίου, 12 152 33 Χαλάνδρι'.
+            no = _re.match(r"(\d+[Α-Ωα-ωA-Za-z]?)(?=\s|$)", _ZIP_RE.sub("", parts[1]).strip())
+            if no:
+                out["street_no"] = no.group(1)
         out["street"] = first
     return out
 

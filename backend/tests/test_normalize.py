@@ -24,6 +24,10 @@ def test_area_and_address_parsing():
     assert split_area("Χαλάνδρι (Άνω Πάτημα)") == ("Χαλάνδρι", "Άνω Πάτημα")
     assert split_area("Μαρούσι") == ("Μαρούσι", None)
     assert parse_address("Οδυσσέως 12, 152 38 Χαλάνδρι") == {"zipcode": "15238", "street": "Οδυσσέως", "street_no": "12"}
+    assert parse_address("Χίου, 12") == {"street": "Χίου", "street_no": "12"}
+    assert parse_address("Χίου, 12Α 152 33 Χαλάνδρι") == {"zipcode": "15233", "street": "Χίου", "street_no": "12Α"}
+    assert parse_address("Χίου, 152 33 Χαλάνδρι") == {"zipcode": "15233", "street": "Χίου"}
+    assert parse_address("Χίου, Χαλάνδρι 152 32, Ελλάδα") == {"zipcode": "15232", "street": "Χίου"}
 
 
 def test_property_types():

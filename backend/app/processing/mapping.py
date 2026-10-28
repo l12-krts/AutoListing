@@ -140,7 +140,7 @@ def listing_payload(listing: Listing, *, owner_user_id: Optional[int], listing_c
         "AdditionalExternalPartnerIDs": None,
         "UIPreferences": {"GeneratePriceOnly": False},
         "CurrentPrice": float(listing.price or 0),
-        "Description": listing.description or None,
+        "Description": None,
         "Description_en": None,
         "PublicStreet": None,
         "FlatNo": None,
@@ -291,6 +291,7 @@ def entrust_remarks(listing: Listing) -> str:
         year, month, day = listing.created_at.split("-")
         lines.append(f"{day}/{month}/{year}")
     lines.append(listing.source_url)
+    lines.append(listing.description)
     return "\n".join(lines)
 
 
