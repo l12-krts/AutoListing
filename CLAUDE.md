@@ -128,8 +128,12 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   the letters it was given (`UNITS`, `ENDINGS` like -is → -ΗΣ), listed first names
   (`greek_first_names.py`, which also fix the gender), first-name stems inside surnames (ΘΕΟΔΩΡ-ΟΥ,
   ΠΑΠΑ-ΓΕΩΡΓΙΟΥ), and ΙΔΙΩΤΗΣ only when the surname is missing or ≤ 4 letters; ≤ 3 letters, initials and
-  "Mich." are always ΙΔΙΩΤΗΣ. Without the model (or if it fails) `names.rule_based` keeps the old
-  capitals (Greeklish stays Latin) and the job warns. `tests/test_names.py::test_real_model` runs the real
+  "Mich." are always ΙΔΙΩΤΗΣ. A person who is not Greek is written letter by letter
+  (`names.FOREIGN_LETTERS`, o → Ω, h → Η, j → ΤΖ): `"john adams"` → ΤΖΩΗΝ ΑΔΑΜΣ. The JSON the model writes
+  starts with `"greek": true|false`; `names.forced_origin` fixes it when the words settle it (a word that
+  cannot be Greek like "adams", "Sophie", "Ivanova" → foreign; Greek letters or -ou/-opoulos/-idis/-akis →
+  Greek). Without the model (or if it fails) `names.rule_based` keeps the old capitals (Greeklish stays
+  Latin, surely-foreign names letter by letter) and the job warns. `tests/test_names.py::test_real_model` runs the real
   model when `AUTOLISTING_NAME_MODEL=<path to the .gguf>` is set.
 * The `Listing` format (fields, amenities, where each value comes from, how it maps to the CRM) is in
   `docs/LISTING_FORMAT.md`. Keep it in sync with `models.py`; `tests/test_listing_format_doc.py` fails when a
