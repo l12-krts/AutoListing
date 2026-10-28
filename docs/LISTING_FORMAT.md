@@ -55,7 +55,7 @@ A few conventions hold everywhere:
 | Field | Type | Notes |
 | --- | --- | --- |
 | `title` | string | The site's title; when empty, `summary()` is used: type, size, area, price. |
-| `description` | string | Plain text. HTML is stripped (`<br>` and `</p>` become line breaks). Sent as the CRM `Description`. |
+| `description` | string | Plain text. HTML is stripped (`<br>` and `</p>` become line breaks). Written to Στοιχεία Ανάθεσης → Παρατηρήσεις after the link; the CRM `Description` stays empty. |
 
 ### Numbers
 
@@ -281,11 +281,11 @@ To add another one, add its name (a key of `vocab.FEATURE_TAGS`) to `NEVER` and 
 | `floor` | Text tag 5 (with the empty `ExtraData` the form adds); not for land |
 | `features` | Boolean tags (`TypeID` 4), one per `true` name |
 | `category == "residential"` | Always adds Ζώνη = `"Οικιστική"`, as the form does |
-| `price`, `size_sqm`, `description` | `CurrentPrice`, `Size`, `Description` |
+| `price`, `size_sqm` | `CurrentPrice`, `Size` (`Description` is left empty) |
 | `property_type`, `transaction` | `ItemTypeID`, `ListingTypeID` |
 | `crm.*_id` | `RegionID`, `CountyID`, `CityID`, `DistrictID` |
 | `location` | `Street_EL`, `Streetno`, `Zipcode`, the exact point (only if `exact`) and the public 200 m circle |
-| `created_at` + `source_url` | `EntrustCust.Comments`: two lines, `DD/MM/YYYY` then the bare URL, nothing else |
+| `created_at` + `source_url` + `description` | `EntrustCust.Comments`: `DD/MM/YYYY`, then the bare URL, then the description (omitted when the ad has none) |
 | `owner` | A new contact, or the existing one found by phone, linked through `EntrustCust` |
 | `images` | Uploaded one by one after the listing exists |
 | `source_url`, `owner`, `location.address`, `published_at` | The internal note on the listing's history |

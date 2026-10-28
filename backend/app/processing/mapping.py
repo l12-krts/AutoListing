@@ -285,13 +285,14 @@ def customer_payload(listing: Listing) -> dict:
 
 
 def entrust_remarks(listing: Listing) -> str:
-    """Στοιχεία Ανάθεσης → Παρατηρήσεις: the ad's creation date, then the ad link. Nothing else."""
+    """Στοιχεία Ανάθεσης → Παρατηρήσεις: the ad's creation date, the ad link, then the ad's description."""
     lines = []
     if listing.created_at:
         year, month, day = listing.created_at.split("-")
         lines.append(f"{day}/{month}/{year}")
     lines.append(listing.source_url)
-    lines.append(listing.description)
+    if listing.description:
+        lines.append(listing.description)
     return "\n".join(lines)
 
 

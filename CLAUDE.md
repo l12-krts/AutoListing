@@ -73,8 +73,9 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   no surname → `"@ΙΔΙΩΤΗΣ"` + first name; no name at all (all xe.gr owners) → `"@ΙΔΙΩΤΗΣ"`.
 * Never call any `SendTo*` / portal-sync method. Listings are created with no portal sync.
 * `ExternalUrl` stays empty (it is the public "presentation page" link). The source ad goes into
-  `EntrustCust.Comments` (Στοιχεία Ανάθεσης → Παρατηρήσεις) as exactly two lines, the ad's creation date
-  (DD/MM/YYYY) and the bare URL, nothing else (`mapping.entrust_remarks`). The internal note
+  `EntrustCust.Comments` (Στοιχεία Ανάθεσης → Παρατηρήσεις): the ad's creation date (DD/MM/YYYY), the
+  bare URL, then the ad's description (`mapping.entrust_remarks`). The CRM `Description` field stays
+  empty; the description goes only into Παρατηρήσεις. The internal note
   (`AddListingUserNoteToHistory`, `UserNoteID` 99) also carries the link plus the owner's details.
 * Every live creation consumes a listing code (`Globalcounter`). Don't run live tests casually.
 * Never commit credentials. They live in `~/.autolisting/settings.json`, env vars or `backend/.env`.
