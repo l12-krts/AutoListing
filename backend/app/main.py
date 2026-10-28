@@ -20,7 +20,8 @@ from .entry.crm import CRMClient
 from .errors import AppError, wrap_exception
 from .i18n import L
 from .ledger import ledger
-from .models import SearchCriteria
+from .models import Owner, SearchCriteria
+from .name_model import name_model, runtime_ready
 from .pipeline import LOG_BUFFER, delete_created, manager
 from .processing.vocab import FEATURE_LABELS, PROPERTY_TYPES, SEARCHABLE_TYPES
 
@@ -51,7 +52,7 @@ async def unexpected_error_handler(_: Request, exc: Exception):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version": __version__, "captcha_solver": solver_ready()}
+    return {"ok": True, "version": __version__, "captcha_solver": solver_ready(), "name_model_runtime": runtime_ready()}
 
 
 @app.get("/api/meta")
@@ -98,6 +99,39 @@ def test_settings():
     except AppError as err:
         result["chrome"] = {"ok": False, "error": err.to_dict()}
     return result
+
+
+# --- owner-name model (downloaded from Settings) -----------------------------------------
+
+@app.get("/api/name-model")
+def name_model_status():
+    return name_model.status()
+
+
+@app.post("/api/name-model/download")
+def name_model_download():
+    if not runtime_ready():
+        raise AppError("NAME_MODEL_RUNTIME", L("The name model cannot run here", "Το μοντέλο ονομάτων δεν μπορεί να τρέξει εδώ"),
+                       L("This installation is missing the part that runs the model.",
+                         "Σε αυτή την εγκατάσταση λείπει το κομμάτι που εκτελεί το μοντέλο."),
+                       L("Reinstall the app.", "Εγκαταστήστε ξανά την εφαρμογή."))
+    return name_model.start_download()
+
+
+@app.delete("/api/name-model")
+def name_model_remove():
+    return name_model.remove()
+
+
+class NameTry(BaseModel):
+    name: str
+
+
+@app.post("/api/name-model/try")
+def name_model_try(body: NameTry):
+    """What a new contact would be called for this owner name (the model if downloaded, else the rules)."""
+    result = name_model.owner_name(Owner(name=body.name))
+    return {**result.as_json(), "source": result.source}
 
 
 # --- areas (from the CRM's own location list) ------------------------------------------

@@ -16,7 +16,9 @@ backend/app/
   scrapers/         xe.py, spitogatos.py — return PRIVATE listings only (raw dicts)
   processing/       vocab.py (CRM ids/values), normalize.py (raw → models.Listing),
                     defaults.py (office defaults for homes), enrich.py (CRM location match + duplicate
-                    checks), mapping.py (Listing → CRM payloads)
+                    checks), mapping.py (Listing → CRM payloads), names.py (+ greek_first_names.py:
+                    owner name → Greek capitals + gender, the grammar/prompt for the name model)
+  name_model.py     the downloadable local model that writes owner names (llama.cpp, CPU)
   entry/crm.py      CRM JSON-RPC client (login, locations, customers, listings, photos, notes, delete)
   pipeline.py       Job model, events, run_search / run_submit / delete_created
   ledger.py         SQLite record of everything we created in the CRM (dedupe + safe clean-up)
@@ -52,7 +54,8 @@ already bundles the UI. CI (`.github/workflows/ci.yml`) runs on every push to `m
 * **checks** (Ubuntu): pytest, `npm run build` (tsc + vite) and `npm run check:i18n`, which fails on a
   `t()` text with no Greek or an unused Greek entry.
 * **package** (Windows and Linux): runs pytest, builds the installer (NSIS `.exe` / AppImage), and runs
-  `npm run check:package` to confirm the bundled backend answers `/api/health`.
+  `npm run check:package` to confirm the bundled backend answers `/api/health` with `captcha_solver` and
+  `name_model_runtime` (llama.cpp's libraries, collected by the spec into `llama_cpp/lib/`) true.
 * The installers are the `AutoListing-Windows-installer` / `AutoListing-Linux-AppImage` artifacts.
 
 `scripts/build-windows.ps1` builds the Windows installer locally. The repo is private, so Windows CI
@@ -70,7 +73,9 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
 * Existing contacts found by phone are **linked, never modified**.
 * New contacts follow the office's naming (`mapping.contact_name`), "@" = not contacted yet, capitals
   without accents, the CRM shows "Lastname Firstname": `Lastname="@ΠΑΠΑΔΟΠΟΥΛΟΣ", Firstname="ΓΙΑΝΝΗΣ"`;
-  no surname → `"@ΙΔΙΩΤΗΣ"` + first name; no name at all (all xe.gr owners) → `"@ΙΔΙΩΤΗΣ"`.
+  no surname → `"@ΙΔΙΩΤΗΣ"` + first name; no name at all (all xe.gr owners) → `"@ΙΔΙΩΤΗΣ"`. The name is
+  written in Greek and the Προσφώνηση (`SalutationID` Κύριε 0 / Κυρία 1 / Άνευ 2) set from the owner's
+  gender, see "Owner names" below.
 * Never call any `SendTo*` / portal-sync method. Listings are created with no portal sync.
 * `ExternalUrl` stays empty (it is the public "presentation page" link). The source ad goes into
   `EntrustCust.Comments` (Στοιχεία Ανάθεσης → Παρατηρήσεις): the ad's creation date (DD/MM/YYYY), the
@@ -112,6 +117,20 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   villas); 1st floor or higher → Βεράντες; frames 1990–2015 → Αλουμινίου, after 2015 → Ενεργειακά
   Θερμοδιακοπής. The ad's own values always win. The opposite rule is `defaults.NEVER`: amenities that
   are always off, for every listing and whatever the ad says (today `no_agent_fee`, Χωρίς μεσιτική αμοιβή).
+* **Owner names** (`name_model.owner_name`, run in the matching step for owners without an existing
+  contact): `"georgios ioannou"` → `{"name": "ΓΕΩΡΓΙΟΣ", "lastname": "ΙΩΑΝΝΟΥ", "gender": "male"}`,
+  `"maria kon"` → `{"name": "ΜΑΡΙΑ", "lastname": "ΙΔΙΩΤΗΣ", "gender": "female"}`; gender → Κύριε / Κυρία,
+  null → Άνευ. The model is Qwen2.5 1.5B Instruct Q4_K_M (986 MB, Apache-2.0), **not shipped**: the user
+  downloads it in Settings → Owner names (`/api/name-model`, resumable, SHA-256 checked) into
+  `~/.autolisting/models/`. It runs on the CPU with `llama-cpp-python` (prebuilt CPU wheels from
+  abetlen.github.io, see requirements.txt), loads on first use and unloads after 5 idle minutes, ~2–3 s per
+  name. Small models misspell Greek freely, so `names.grammar` (GBNF) only lets it write Greek spellings of
+  the letters it was given (`UNITS`, `ENDINGS` like -is → -ΗΣ), listed first names
+  (`greek_first_names.py`, which also fix the gender), first-name stems inside surnames (ΘΕΟΔΩΡ-ΟΥ,
+  ΠΑΠΑ-ΓΕΩΡΓΙΟΥ), and ΙΔΙΩΤΗΣ only when the surname is missing or ≤ 4 letters; ≤ 3 letters, initials and
+  "Mich." are always ΙΔΙΩΤΗΣ. Without the model (or if it fails) `names.rule_based` keeps the old
+  capitals (Greeklish stays Latin) and the job warns. `tests/test_names.py::test_real_model` runs the real
+  model when `AUTOLISTING_NAME_MODEL=<path to the .gguf>` is set.
 * The `Listing` format (fields, amenities, where each value comes from, how it maps to the CRM) is in
   `docs/LISTING_FORMAT.md`. Keep it in sync with `models.py`; `tests/test_listing_format_doc.py` fails when a
   field or amenity is missing from it.

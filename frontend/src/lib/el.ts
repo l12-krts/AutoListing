@@ -192,6 +192,24 @@ export const EL: Record<string, string> = {
   "Stored only on this computer.": "Αποθηκεύεται μόνο σε αυτόν τον υπολογιστή.",
   "Connected to the CRM as {user}": "Συνδεθήκατε στο CRM ως {user}",
   "Could not sign in to the CRM": "Δεν έγινε σύνδεση στο CRM",
+
+  // owner-name model (settings)
+  "Owner names": "Ονόματα ιδιοκτητών",
+  "A small AI model writes owners' names in Greek (georgios → ΓΕΩΡΓΙΟΣ) and picks Κύριε or Κυρία for new contacts. It runs on this computer, nothing is sent anywhere.":
+    "Ένα μικρό μοντέλο AI γράφει τα ονόματα των ιδιοκτητών στα ελληνικά (georgios → ΓΕΩΡΓΙΟΣ) και επιλέγει Κύριε ή Κυρία για τις νέες επαφές. Τρέχει σε αυτόν τον υπολογιστή, δεν στέλνεται τίποτα πουθενά.",
+  "Model ready: {model}": "Το μοντέλο είναι έτοιμο: {model}",
+  "Remove model": "Αφαίρεση μοντέλου",
+  "Downloading the model": "Λήψη του μοντέλου",
+  "Checking the download…": "Έλεγχος της λήψης…",
+  "Downloading… {done} of {total} MB": "Λήψη… {done} από {total} MB",
+  "Without it, Greeklish names stay in Latin letters and the salutation is often Άνευ.":
+    "Χωρίς αυτό, τα ονόματα σε greeklish μένουν με λατινικούς χαρακτήρες και η προσφώνηση είναι συχνά Άνευ.",
+  "Resume download": "Συνέχεια λήψης",
+  "Download model ({size} MB)": "Λήψη μοντέλου ({size} MB)",
+  "Try a name": "Δοκιμή ονόματος",
+  Try: "Δοκιμή",
+  "without the model": "χωρίς το μοντέλο",
+  Salutation: "Προσφώνηση",
   "Google Chrome {version} found": "Βρέθηκε το Google Chrome {version}",
   "Google Chrome was not found": "Δεν βρέθηκε το Google Chrome",
   "Greek interface": "Ελληνικά",

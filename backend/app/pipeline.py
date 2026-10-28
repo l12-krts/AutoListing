@@ -28,9 +28,11 @@ from .errors import AppError, CancelledError, CRMAuthError, wrap_exception
 from .i18n import L, Text, en, join
 from .ledger import Ledger, ledger as default_ledger
 from .models import SOURCE_LABELS, Listing, SearchCriteria
+from .name_model import name_model
 from .processing.enrich import DuplicateChecker, LocationResolver, mark_cross_site_duplicates
 from .processing.filters import floor_matches, posted_matches
 from .processing.mapping import contact_name, customer_payload, listing_payload, note_text
+from .processing.names import has_latin
 from .processing.normalize import MISSING_SIZE, normalize
 from .scrapers import SCRAPERS
 
@@ -320,6 +322,7 @@ def run_search(job: Job, ledger: Ledger) -> None:
     resolver = LocationResolver(crm)
     dupes = DuplicateChecker(crm, ledger)
     listings = list(job.listings.values())
+    latin_names = 0
     for i, listing in enumerate(listings, 1):
         job.cancel.is_set() and _raise_cancel()
         if listing.status == "found":
@@ -335,12 +338,23 @@ def run_search(job: Job, ledger: Ledger) -> None:
             else:
                 dupes.check(listing)
         if not listing.crm.existing_customer_id:
-            listing.crm.new_contact_name = " ".join(x for x in contact_name(listing.owner) if x)
+            owner = listing.owner
+            name = name_model.owner_name(owner)
+            owner.crm_first_name, owner.crm_last_name, owner.gender = name.first, name.last, name.gender
+            latin_names += name.source == "rules" and has_latin(f"{name.first or ''} {name.last}")
+            listing.crm.new_contact_name = " ".join(x for x in contact_name(owner) if x)
         job.listing_event(listing)
         job.step("match", "running", L(f"Checked {i} of {total}", f"Ελέγχθηκαν {i} από {total}"), i, total)
     mark_cross_site_duplicates(listings)
     for listing in listings:
         job.listing_event(listing)
+    if latin_names and not name_model.is_ready():
+        job.warn(AppError(
+            "NAME_MODEL_MISSING", L("Owner names in Latin letters", "Ονόματα ιδιοκτητών με λατινικούς χαρακτήρες"),
+            L(f"{latin_names} owner name{'s' if latin_names != 1 else ''} will be saved in Latin letters.",
+              f"{latin_names} όνομ{'α' if latin_names == 1 else 'ατα'} ιδιοκτητών θα αποθηκευτ{'εί' if latin_names == 1 else 'ούν'} με λατινικούς χαρακτήρες."),
+            L("Download the name model in Settings to write them in Greek.",
+              "Κατεβάστε το μοντέλο ονομάτων από τις Ρυθμίσεις για να γράφονται στα ελληνικά.")))
     ready = sum(1 for l in listings if l.status == "found")
     job.step("match", "done", L(f"{ready} ready to add", f"{ready} έτοιμ{'ο' if ready == 1 else 'α'} για καταχώρηση"))
     crm.close()

@@ -50,6 +50,26 @@ export interface Owner {
   last_name?: string | null;
   phone?: string | null;
   email?: string | null;
+  crm_first_name?: string | null;
+  crm_last_name?: string | null;
+  gender?: Gender | null;
+}
+
+export type Gender = "male" | "female";
+
+export interface NameModelStatus {
+  state: "missing" | "downloading" | "verifying" | "ready" | "error";
+  model: string;
+  size: number;
+  downloaded: number;
+  error?: { message: Text; hint?: Text; details?: string } | null;
+}
+
+export interface NameTryResult {
+  name: string | null;
+  lastname: string;
+  gender: Gender | null;
+  source: "model" | "rules" | "none";
 }
 
 export interface ListingLocation {

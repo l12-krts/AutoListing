@@ -65,6 +65,10 @@ class Owner(BaseModel):
     last_name: Optional[str] = None
     phone: Optional[str] = None  # digits only, Greek numbers without the +30 prefix
     email: Optional[str] = None
+    # The name a NEW CRM contact gets, in Greek capitals (set before entry by name_model.owner_name)
+    crm_first_name: Optional[str] = None
+    crm_last_name: Optional[str] = None  # "ΙΔΙΩΤΗΣ" when the ad has no usable surname
+    gender: Optional[Literal["male", "female"]] = None  # → Προσφώνηση Κύριε / Κυρία; None → Άνευ
 
 
 class Location(BaseModel):

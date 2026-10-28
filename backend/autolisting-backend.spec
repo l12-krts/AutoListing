@@ -7,7 +7,7 @@
 
 import sys
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 hiddenimports = (
     collect_submodules("uvicorn")  # protocol/loop implementations are picked at runtime
@@ -19,8 +19,10 @@ a = Analysis(
     ["run.py"],
     pathex=["."],
     datas=collect_data_files("selenium"),  # selenium reads its bundled .js files at runtime
+    # llama.cpp (runs the owner-name model) loads its libraries from llama_cpp/lib/ next to the package
+    binaries=collect_dynamic_libs("llama_cpp"),
     hiddenimports=hiddenimports,
-    excludes=["pytest", "_pytest", "tkinter"],
+    excludes=["pytest", "_pytest", "tkinter", "llama_cpp.server"],
     noarchive=False,
 )
 

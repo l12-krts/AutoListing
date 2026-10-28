@@ -10,5 +10,9 @@ selenium-recaptcha-solver==1.9.1
 audioop-lts; python_version >= "3.13"
 standard-aifc; python_version >= "3.13"
 psutil>=5.9
+# runs the owner-name model the user downloads in Settings; prebuilt CPU wheels (no compiler needed)
+--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+--only-binary=llama-cpp-python
+llama-cpp-python==0.3.36
 setuptools>=70
 pytest>=8

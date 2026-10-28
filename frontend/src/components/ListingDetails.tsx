@@ -2,7 +2,7 @@ import { Button, Chip, Modal, Spinner, Tabs } from "@heroui/react";
 import { Copy, ExternalLink, House } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { copyText, formatDate, formatNumber, formatPhone, formatPrice, formatSize, openExternal } from "../lib/format";
+import { copyText, formatDate, formatNumber, formatPhone, formatPrice, formatSize, openExternal, salutation } from "../lib/format";
 import { useT } from "../lib/i18n";
 import type { Listing } from "../lib/types";
 import { useApp } from "./AppContext";
@@ -193,6 +193,9 @@ export function ListingDetails({ jobId, listing, onClose }: Props) {
                               : t("Will be created")
                       }
                     />
+                    {!listing.crm.existing_customer_id && !listing.crm.customer_id && listing.crm.new_contact_name ? (
+                      <Row label={t("Salutation")} value={salutation(listing.owner.gender)} />
+                    ) : null}
                     <Row label={t("CRM listing")} value={listing.crm.listing_code ? t("Code {code}", { code: listing.crm.listing_code }) : null} />
                     <Row label={t("Photos uploaded")} value={listing.crm.listing_code ? listing.crm.photos_uploaded : null} />
                     <Row label={t("Status in CRM")} value="Ιδιωτικό-Εμπιστευτικό (Διαθέσιμο)" />

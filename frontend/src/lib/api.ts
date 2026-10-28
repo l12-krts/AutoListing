@@ -1,4 +1,17 @@
-import type { AppErrorInfo, Area, JobEvent, JobSnapshot, LedgerRow, LogEntry, Meta, SearchCriteria, Settings, Text } from "./types";
+import type {
+  AppErrorInfo,
+  Area,
+  JobEvent,
+  JobSnapshot,
+  LedgerRow,
+  LogEntry,
+  Meta,
+  NameModelStatus,
+  NameTryResult,
+  SearchCriteria,
+  Settings,
+  Text,
+} from "./types";
 
 // Electron passes the backend address as ?api=…; the dev server falls back to the default port.
 function resolveApiBase(): string {
@@ -84,6 +97,11 @@ export const api = {
       crm: { ok: boolean; user?: string; error?: AppErrorInfo };
       chrome: { ok: boolean; path?: string; version?: number; error?: AppErrorInfo };
     }>("/api/settings/test", { method: "POST" }),
+  nameModel: () => request<NameModelStatus>("/api/name-model"),
+  downloadNameModel: () => request<NameModelStatus>("/api/name-model/download", { method: "POST" }),
+  removeNameModel: () => request<NameModelStatus>("/api/name-model", { method: "DELETE" }),
+  tryName: (name: string) =>
+    request<NameTryResult>("/api/name-model/try", { method: "POST", body: JSON.stringify({ name }) }),
   locations: (q: string) => request<Area[]>(`/api/locations?q=${encodeURIComponent(q)}`),
   startJob: (criteria: SearchCriteria) =>
     request<JobSnapshot>("/api/jobs", { method: "POST", body: JSON.stringify(criteria) }),

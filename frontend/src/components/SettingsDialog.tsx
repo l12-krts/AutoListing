@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { useT } from "../lib/i18n";
 import type { Settings } from "../lib/types";
 import { useApp } from "./AppContext";
+import { NameModelSettings } from "./NameModelSettings";
 
 type TestResult = Awaited<ReturnType<typeof api.testSettings>>;
 
@@ -105,6 +106,9 @@ export function SettingsDialog() {
                 </Alert>
               </div>
             ) : null}
+
+            <Separator />
+            {settingsOpen ? <NameModelSettings /> : null}
 
             <Separator />
             <SwitchRow

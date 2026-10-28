@@ -1,6 +1,7 @@
 // After `npm run dist`: starts the backend bundled in the unpacked app (release/*-unpacked/resources/
 // backend-bin) and waits for /api/health, so a broken freeze fails the build instead of the user.
-// Also requires `captcha_solver: true` (the xe.gr reCAPTCHA solver and its FLAC encoder were bundled).
+// Also requires `captcha_solver: true` (the xe.gr reCAPTCHA solver and its FLAC encoder were bundled) and
+// `name_model_runtime: true` (llama.cpp, which runs the owner-name model, imports with its libraries).
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -54,7 +55,11 @@ const health = () =>
         console.error(`Bundled backend runs, but the reCAPTCHA solver is missing or broken: ${exe}`);
         process.exit(1);
       }
-      console.log(`Bundled backend answered /api/health (reCAPTCHA solver ready): ${exe}`);
+      if (!info.name_model_runtime) {
+        console.error(`Bundled backend runs, but llama.cpp (owner-name model) is missing or broken: ${exe}`);
+        process.exit(1);
+      }
+      console.log(`Bundled backend answered /api/health (reCAPTCHA solver and name model runtime ready): ${exe}`);
       process.exit(0);
     }
     await new Promise((r) => setTimeout(r, 1000));

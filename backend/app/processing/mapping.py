@@ -13,6 +13,8 @@ from datetime import datetime
 from typing import Optional
 
 from ..models import SOURCE_LABELS, Listing, Owner
+from .names import PRIVATE_OWNER
+from .names import caps as _caps
 from .vocab import (
     CRM_LEAD_SOURCE,
     CRM_LISTING_TYPE,
@@ -23,7 +25,6 @@ from .vocab import (
     TAG,
     TEXT_TAGS,
     match_option,
-    strip_accents,
 )
 
 _LANGS = ["ru", "cn", "fr", "it", "il", "de", "tr", "es", "ar", "ro", "bg", "rs", "nl"]
@@ -230,18 +231,18 @@ def listing_payload(listing: Listing, *, owner_user_id: Optional[int], listing_c
     return payload
 
 
-PRIVATE_OWNER = "ΙΔΙΩΤΗΣ"
-
-
-def _caps(text: Optional[str]) -> str:
-    """Capitals without accents, as the office writes names: "Χρήστος" → "ΧΡΗΣΤΟΣ"."""
-    return " ".join(strip_accents(text or "").upper().split())
+# Προσφώνηση of a contact (the CRM's SalutationID): Κύριε 0, Κυρία 1, Άνευ 2.
+SALUTATION = {"male": 0, "female": 1}
+SALUTATION_NONE = 2
 
 
 def contact_name(owner: Owner) -> tuple[str, Optional[str]]:
     """(Lastname, Firstname) of a NEW contact. The office marks owners it has not contacted yet
     with "@" before the surname (the CRM shows "Lastname Firstname"):
-    "@ΠΑΠΑΔΟΠΟΥΛΟΣ ΓΙΑΝΝΗΣ", "@ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ" without a surname, "@ΙΔΙΩΤΗΣ" without a name."""
+    "@ΠΑΠΑΔΟΠΟΥΛΟΣ ΓΙΑΝΝΗΣ", "@ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ" without a surname, "@ΙΔΙΩΤΗΣ" without a name.
+    Uses the name written by ``name_model.owner_name`` when it has run, else the ad's name in capitals."""
+    if owner.crm_first_name or owner.crm_last_name:
+        return f"@{owner.crm_last_name or PRIVATE_OWNER}", owner.crm_first_name or None
     first, last = _caps(owner.first_name), _caps(owner.last_name)
     if not first and not last and owner.name:
         first, _, last = _caps(owner.name).partition(" ")
@@ -267,7 +268,7 @@ def customer_payload(listing: Listing) -> dict:
         "Firstname": first,
         "Phones": landline,
         "Mobile": mobile,
-        "SalutationID": 0,
+        "SalutationID": SALUTATION.get(owner.gender, SALUTATION_NONE),
         "SalutationText": None,
         "SourceID": CRM_LEAD_SOURCE.get(listing.source),
         "Status": 1,

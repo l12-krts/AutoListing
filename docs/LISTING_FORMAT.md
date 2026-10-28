@@ -168,13 +168,24 @@ from an ad.
 | `first_name`, `last_name` | string \| null | |
 | `phone` | string \| null | Digits only. Greek numbers have no `+30` / `0030`; foreign numbers keep `00<country code>`. |
 | `email` | string \| null | Lower case. |
+| `crm_first_name`, `crm_last_name` | string \| null | The name a new CRM contact gets, in Greek capitals without accents (`"ΓΕΩΡΓΙΟΣ"`, `"ΙΩΑΝΝΟΥ"`). `crm_last_name` is `"ΙΔΙΩΤΗΣ"` when the surname is missing or abbreviated. Set in the matching step by `name_model.owner_name`. |
+| `gender` | `"male"` \| `"female"` \| null | Sets the contact's Προσφώνηση (`SalutationID`): male → Κύριε (0), female → Κυρία (1), null → Άνευ (2). |
 
 xe.gr only gives a **phone** (no name, no e-mail). spitogatos.gr gives the `enquirer`'s name, phone and
 e-mail. A listing without a phone gets a warning.
 
+Owners often type their name in Greeklish. When the **name model** has been downloaded (Settings → Owner
+names), a small local language model writes it in Greek: `"georgios ioannou"` →
+`{"name": "ΓΕΩΡΓΙΟΣ", "lastname": "ΙΩΑΝΝΟΥ", "gender": "male"}`, `"maria kon"` →
+`{"name": "ΜΑΡΙΑ", "lastname": "ΙΔΙΩΤΗΣ", "gender": "female"}`. A grammar (`processing/names.py`) only lets
+it write Greek spellings of the letters it was given; common first names (`processing/greek_first_names.py`)
+are written as listed and give the gender; surnames of 3 letters or fewer, initials and abbreviations
+("Κ.", "Mich.") become ΙΔΙΩΤΗΣ. Without the model, names are only capitalised (Greeklish stays Latin) and
+the gender comes from the first-name list.
+
 The CRM contact is built from this (`mapping.contact_name`): `Lastname="@ΠΑΠΑΔΟΠΟΥΛΟΣ", Firstname="ΓΙΑΝΝΗΣ"`;
-no surname → `"@ΙΔΙΩΤΗΣ"` plus the first name; no name at all (all xe.gr owners) → `"@ΙΔΙΩΤΗΣ"`. An existing
-contact with the same phone is linked, never modified.
+no surname → `"@ΙΔΙΩΤΗΣ"` plus the first name; no name at all (all xe.gr owners) → `"@ΙΔΙΩΤΗΣ"` and Άνευ. An
+existing contact with the same phone is linked, never modified.
 
 ### Location: `location`
 
@@ -356,7 +367,10 @@ An anonymised spitogatos.gr listing after normalising, enrichment and the office
     "first_name": "ΓΙΑΝΝΗΣ",
     "last_name": "ΠΑΠΑΔΟΠΟΥΛΟΣ",
     "phone": "6900000000",
-    "email": "owner@example.com"
+    "email": "owner@example.com",
+    "crm_first_name": "ΓΙΑΝΝΗΣ",
+    "crm_last_name": "ΠΑΠΑΔΟΠΟΥΛΟΣ",
+    "gender": "male"
   },
   "location": {
     "area": "Χαλάνδρι",

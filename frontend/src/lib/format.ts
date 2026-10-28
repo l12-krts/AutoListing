@@ -41,3 +41,8 @@ export function openExternal(url?: string | null) {
   if (bridge?.openExternal) bridge.openExternal(url);
   else window.open(url, "_blank", "noopener,noreferrer");
 }
+
+/** The CRM's Προσφώνηση for a contact of this gender (CRM values, the same in both languages). */
+export function salutation(gender?: "male" | "female" | null): string {
+  return gender === "male" ? "Κύριε" : gender === "female" ? "Κυρία" : "Άνευ";
+}
