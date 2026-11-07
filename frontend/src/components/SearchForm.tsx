@@ -1,10 +1,10 @@
-import { Button, Card, Checkbox, Description, Disclosure, Label, NumberField, Separator, ToggleButton, ToggleButtonGroup } from "@heroui/react";
+import { Button, Card, toast, Checkbox, Description, Disclosure, Label, NumberField, Separator, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import { Building2, Home, LandPlot, Sparkles } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { useT, type Lang } from "../lib/i18n";
-import type { Category, SearchCriteria, Source, Transaction } from "../lib/types";
+import type { Area, Category, SearchCriteria, Source, Transaction } from "../lib/types";
 import { useApp } from "./AppContext";
 import { AreaPicker } from "./AreaPicker";
 import { Choice } from "./Choice";
@@ -70,8 +70,26 @@ interface Props {
   busy: boolean;
 }
 
+
+// Preset areas. Write each name as the CRM writes it (type it in the Areas box to see).
+// `city` is only needed for a neighbourhood, to pick the right one.
+const PRESET_AREAS: { name: string; city?: string }[] = [
+  { name: "Χαλάνδρι" },
+  { name: "Βριλήσσια" },
+  { name: "Αγία Παρασκευή" },
+  { name: "Γέρακας" },
+  { name: "Παλαιό Ψυχικό" },
+  { name: "Νέο Ψυχικό" },
+  { name: "Φιλοθέη" },
+  { name: "Πολύδροσο", city: "Μαρούσι" },
+  { name: "Παράδεισος", city: "Μαρούσι" },
+];
+
+/** "Παλαιό Ψυχικό" → "ΠΑΛΑΙΟ ΨΥΧΙΚΟ", so accents and capitals do not matter. */
+const fold = (s?: string | null) => (s || "").normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().trim();
+
 export function SearchForm({ onStart, busy }: Props) {
-  const { meta } = useApp();
+  const { meta, showError } = useApp();
   const { t, lang } = useT();
   const [c, setC] = useState<SearchCriteria>(loadCriteria);
   const set = (patch: Partial<SearchCriteria>) => setC((prev) => ({ ...prev, ...patch }));
@@ -110,6 +128,29 @@ export function SearchForm({ onStart, busy }: Props) {
     })),
   ];
   const toNumber = (id: string) => (id === ANY ? null : Number(id));
+  const addPresetAreas = async () => {
+    const found: Area[] = [];
+    const missing: string[] = [];
+    for (const preset of PRESET_AREAS) {
+      try {
+        const results = await api.locations(preset.name);
+        const area = results.find(
+          (a) => fold(a.name) === fold(preset.name) && (!preset.city || fold(a.city) === fold(preset.city)),
+        );
+        if (area) found.push(area);
+        else missing.push(preset.city ? `${preset.name} (${preset.city})` : preset.name);
+      } catch (err) {
+        showError(err);
+        return;
+      }
+    }
+    // Adds to the areas already chosen and skips ones that are already there.
+    setC((prev) => ({
+      ...prev,
+      areas: [...prev.areas, ...found.filter((a) => !prev.areas.some((b) => b.crm_location_id === a.crm_location_id))],
+    }));
+    if (missing.length) toast.warning(t("Not found in the CRM: {names}", { names: missing.join(", ") }));
+  };
   const canStart = c.areas.length > 0 && c.sources.length > 0 && !busy;
 
   return (
@@ -186,6 +227,12 @@ export function SearchForm({ onStart, busy }: Props) {
           ) : null}
 
           <AreaPicker value={c.areas} onChange={(areas) => set({ areas })} />
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" onPress={addPresetAreas}>{t("Preset Areas")}</Button>
+            <Button size="sm" variant="ghost" isDisabled={c.areas.length === 0} onPress={() => set({ areas: [] })}>
+              {t("Clear areas")}
+            </Button>
+          </div>
 
           <Separator />
 

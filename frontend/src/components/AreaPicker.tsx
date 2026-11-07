@@ -41,7 +41,7 @@ export function AreaPicker({ value, onChange }: Props) {
       } finally {
         if (mine === seq.current) setLoading(false);
       }
-    }, 250);
+    }, 1200);
   }, [input, showError]);
 
   const add = (area: Area) => {
