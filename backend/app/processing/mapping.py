@@ -86,7 +86,7 @@ def build_tags(listing: Listing) -> list[dict]:
 
 # Public "area" circle (Σημείο Δημόσιας Προβολής): 200 m radius, centred so that the exact point is
 # inside the circle and at most 20 m from its edge. The CRM keeps the radius in km ("Distance").
-PUBLIC_RADIUS_M = 200
+PUBLIC_RADIUS_M = 2
 PUBLIC_EDGE_BAND_M = 20
 EARTH_RADIUS_M = 6_378_137  # the sphere Google Maps draws its circles on
 _random = random.SystemRandom()
