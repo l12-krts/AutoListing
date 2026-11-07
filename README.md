@@ -65,8 +65,13 @@ only on your computer, in `~/.autolisting/settings.json`.
    appear as they are found. A big area can take several minutes, because both sites list agencies
    first and private ads are only a few percent of all ads, so every page has to be checked.
 3. **Review.** Every ad is shown as a card with photos and the owner's details. **Ready** ones are
-   pre-selected, and **Skipped** ones show why (already in the CRM, missing size, …). Open **Details** to
-   see everything that will be saved.
+   pre-selected, and **Skipped** ones show why (already in the CRM with nothing new, missing size, …). Open
+   **Details** to see everything that will be saved.
+   * The same property on both sites becomes one listing: the richer ad is kept, the other ad's link goes
+     into its remarks and its extra details and photos are added.
+   * A property that is already in the CRM (the same owner, sale/rent, type, size, floor and area, at any
+     price) is marked **Update**: adding it gives that listing the new price, the details it is missing,
+     the ad's link and new photos, plus a note in its history. Nothing it already has is overwritten.
 4. Press **Add to CRM** and confirm. When it finishes, each new listing has an **Open** button that
    takes you straight to it in the CRM.
 

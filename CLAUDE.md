@@ -22,13 +22,14 @@ backend/app/
   browser.py        undetected-chromedriver session (hidden window, in-page fetch, crash restart)
   scrapers/         xe.py, spitogatos.py — return PRIVATE listings only (raw dicts)
   processing/       links.py (pasted ad links → site + id), vocab.py (CRM ids/values), normalize.py (raw → models.Listing),
-                    defaults.py (office defaults for homes), enrich.py (CRM location match + duplicate
-                    checks), mapping.py (Listing → CRM payloads), names.py (+ greek_first_names.py:
+                    defaults.py (office defaults for homes), enrich.py (CRM location match, "same
+                    property" + merging the other site's twin), update.py (updating the CRM listing of the
+                    same property), photos.py (perceptual hash), mapping.py (Listing → CRM payloads), names.py (+ greek_first_names.py:
                     owner name → Greek capitals + gender, the grammar/prompt for the name model)
   name_model.py     the downloadable local model that writes owner names (llama.cpp, CPU)
   entry/crm.py      CRM JSON-RPC client (login, locations, customers, listings, photos, notes, delete)
   pipeline.py       Job model, events, run_search / run_submit / run_manual / delete_created
-  ledger.py         SQLite record of everything we created in the CRM (dedupe + safe clean-up)
+  ledger.py         SQLite record of everything we created/updated in the CRM (dedupe + safe clean-up)
   main.py           FastAPI routes + SSE event stream; run.py starts uvicorn on 127.0.0.1
 frontend/
   electron/main.cjs spawns the backend on a free port, loads dist/index.html?api=<url>
@@ -74,10 +75,19 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
 
 ## Hard rules: the CRM is used live by the office
 
-* Only **create** records. Never update or delete a CRM record that is not in the ledger.
-  `delete_created` re-reads the listing by code and refuses if the ID differs, and keeps a contact that
-  has other listings.
-* Existing contacts found by phone are **linked, never modified**.
+* **Create** records; the only other change is the **update** of a listing of the same property
+  (`processing/update.py`, any listing, also one the office entered by hand): the new price, fields still
+  empty, tags it lacks (from the ad, never `raw.office_defaults`), links appended to the remarks, photos it
+  lacks (perceptual hash, `processing/photos.py`) and a history note. Never overwrite a value, never change
+  status/owner/contact. The payload is the CRM's own `ListingDetailsFull` record with only those keys
+  changed (`UpdatePlan.changed`); the listing is read back and `unexpected_changes` stops all further updates
+  in the run. The update is verified live only by `test_live_e2e.py` (step 4): run it after touching this.
+* Never delete a CRM record that AutoListing did not create (ledger rows with `action = 'created'`; rows
+  with `action = 'updated'` are never deleted). `delete_created` re-reads the listing by code and refuses if
+  the ID differs, and keeps a contact that has other listings.
+* Existing contacts found by phone are **linked, never modified**. One contact per owner: the entry step
+  reuses the contact it created for the owner's earlier listing in the run and looks the phone up again just
+  before creating one (`pipeline._owner_contact`); the CRM refuses a second contact with the same phone.
 * New contacts follow the office's naming (`mapping.contact_name`), "@" = not contacted yet, capitals
   without accents, the CRM shows "Lastname Firstname": `Lastname="@ΠΑΠΑΔΟΠΟΥΛΟΣ", Firstname="ΓΙΑΝΝΗΣ"`;
   no surname → `"@ΙΔΙΩΤΗΣ"` + first name; no name at all (all xe.gr owners) → `"@ΙΔΙΩΤΗΣ"`. The name is
@@ -86,7 +96,8 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
 * Never call any `SendTo*` / portal-sync method. Listings are created with no portal sync.
 * `ExternalUrl` stays empty (it is the public "presentation page" link). The source ad goes into
   `EntrustCust.Comments` (Στοιχεία Ανάθεσης → Παρατηρήσεις): the ad's creation date (DD/MM/YYYY), the
-  bare URL, then the ad's description (`mapping.entrust_remarks`). The CRM `Description` field stays
+  bare URL, the same property's ad on the other site (`Listing.other_urls`), then the ad's description
+  (line breaks as double spaces) and `lat, lng` (`mapping.entrust_remarks`). The CRM `Description` field stays
   empty; the description goes only into Παρατηρήσεις. The internal note
   (`AddListingUserNoteToHistory`, `UserNoteID` 99) also carries the link plus the owner's details.
 * Every live creation consumes a listing code (`Globalcounter`). Don't run live tests casually.

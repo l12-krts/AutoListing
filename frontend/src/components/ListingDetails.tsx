@@ -196,10 +196,22 @@ export function ListingDetails({ jobId, listing, onClose }: Props) {
                     {!listing.crm.existing_customer_id && !listing.crm.customer_id && listing.crm.new_contact_name ? (
                       <Row label={t("Salutation")} value={salutation(listing.owner.gender)} />
                     ) : null}
-                    <Row label={t("CRM listing")} value={listing.crm.listing_code ? t("Code {code}", { code: listing.crm.listing_code }) : null} />
+                    <Row
+                      label={t("CRM listing")}
+                      value={
+                        listing.crm.listing_code
+                          ? t("Code {code}", { code: listing.crm.listing_code })
+                          : listing.crm.existing_listing_code
+                            ? t("Will update {code}", { code: listing.crm.existing_listing_code })
+                            : null
+                      }
+                    />
                     <Row label={t("Photos uploaded")} value={listing.crm.listing_code ? listing.crm.photos_uploaded : null} />
                     <Row label={t("Status in CRM")} value="Ιδιωτικό-Εμπιστευτικό (Διαθέσιμο)" />
-                    <Row label={t("Remarks (Στοιχεία Ανάθεσης)")} value={[formatDate(listing.created_at), listing.source_url].filter(Boolean).join(" · ")} />
+                    <Row
+                      label={t("Remarks (Στοιχεία Ανάθεσης)")}
+                      value={[formatDate(listing.created_at), listing.source_url, ...(listing.other_urls || [])].filter(Boolean).join(" · ")}
+                    />
                   </Tabs.Panel>
 
                   {devMode ? (

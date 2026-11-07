@@ -1,0 +1,90 @@
+import copy
+
+from app.i18n import en
+from app.models import Listing
+from app.processing.normalize import normalize
+from app.processing.photos import crm_photo_url, photo_hash
+from app.processing.update import plan_update, unexpected_changes
+from app.processing.vocab import FEATURE_TAGS, TAG
+
+from .fakes import crm_record
+
+
+def _listing(spitogatos_raw) -> Listing:
+    listing = normalize("spitogatos", spitogatos_raw[0])  # 102 m², 389.000 €
+    listing.crm.region_id, listing.crm.county_id, listing.crm.city_id = 2, 11, 1107
+    return listing
+
+
+def test_same_ad_again_is_nothing_new(spitogatos_raw):
+    listing = _listing(spitogatos_raw)
+    plan = plan_update(crm_record(listing), listing, crm_photo_count=len(listing.images))
+    assert plan.empty and plan.payload is None
+
+
+def test_new_price_and_other_site_link(spitogatos_raw):
+    listing = _listing(spitogatos_raw)
+    record = crm_record(listing)
+    listing.price = 350000
+    listing.other_urls = ["https://www.xe.gr/property/d/x/1"]
+    plan = plan_update(record, listing)
+
+    assert plan.changed == {"CurrentPrice", "EntrustCust"}
+    assert plan.payload["CurrentPrice"] == 350000
+    remarks = plan.payload["EntrustCust"]["Comments"]
+    assert remarks.startswith(record["EntrustCust"][0]["Comments"]) and remarks.endswith("https://www.xe.gr/property/d/x/1")
+    assert plan.payload["EntrustCust"]["Entrusmentid"] == 4242  # the existing owner link, not a new one
+    # everything else is sent back exactly as the CRM has it
+    untouched = {k: v for k, v in plan.payload.items() if k not in plan.changed}
+    assert untouched == {k: v for k, v in record.items() if k not in plan.changed}
+    assert "389.000 € → 350.000 €" in en(plan.summary())
+    assert "Τιμή: 389.000 € → 350.000 €" in plan.note(listing, photos_added=0)
+
+
+def test_only_empty_fields_are_filled(spitogatos_raw):
+    listing = _listing(spitogatos_raw)
+    record = crm_record(listing)
+    record["Zipcode"] = None  # the office left it empty
+    record["Streetno"] = "99"  # ... and typed its own number
+    energy = next(t for t in record["Tags"] if t["ID"] == TAG["energy_class"])
+    energy["TagValue"] = "Η"  # ... and its own energy class
+    record["Tags"] = [t for t in record["Tags"] if t["ID"] != TAG["bedrooms"]]  # no bedrooms yet
+    listing.location.street_no = "12"
+    plan = plan_update(record, listing)
+
+    assert plan.payload["Zipcode"] == listing.location.zipcode
+    assert plan.payload["Streetno"] == "99"
+    tags = {t["ID"]: t["TagValue"] for t in plan.payload["Tags"]}
+    assert tags[TAG["energy_class"]] == "Η" and tags[TAG["bedrooms"]] == listing.bedrooms
+    assert set(plan.filled) == {"Τ.Κ.", "Υπνοδωμάτια"}
+
+
+def test_office_defaults_are_not_added_to_an_existing_listing(spitogatos_raw):
+    listing = _listing(spitogatos_raw)
+    assert "bright" in listing.raw["office_defaults"]  # Φωτεινό is a default for new homes
+    record = crm_record(listing)
+    record["Tags"] = [t for t in record["Tags"] if t["ID"] != FEATURE_TAGS["bright"]]  # the office unticked it
+    plan = plan_update(record, listing)
+    assert plan.payload is None
+
+
+def test_unexpected_changes_are_listed(spitogatos_raw):
+    listing = _listing(spitogatos_raw)
+    before = crm_record(listing)
+    listing.price = 350000
+    plan = plan_update(before, listing)
+    assert "EntrustCust" not in plan.payload  # the remarks already have the link: the owner link is not sent
+    after = {**copy.deepcopy(plan.payload), "EntrustCust": copy.deepcopy(before["EntrustCust"])}
+    assert unexpected_changes(before, after, plan) == []
+
+    after["Statusid"] = 1
+    after["Tags"] = after["Tags"][1:]
+    problems = unexpected_changes(before, after, plan)
+    assert "Statusid: 10 → 1" in problems and any(p.startswith("Tags lost") for p in problems)
+
+
+def test_photo_hash_and_crm_photo_addresses():
+    assert photo_hash(b"not an image") is None
+    assert crm_photo_url({"ID": 1, "Url": "https://cdn.example/a.jpg"}, "https://crm.example") == "https://cdn.example/a.jpg"
+    assert crm_photo_url({"Path": "/photos/1/a.JPG"}, "https://crm.example") == "https://crm.example/photos/1/a.JPG"
+    assert crm_photo_url({"ID": 1, "Name": "a.jpg"}, "https://crm.example") is None  # no path: cannot be fetched

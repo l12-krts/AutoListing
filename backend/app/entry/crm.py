@@ -185,6 +185,23 @@ class CRMClient:
                              "Το CRM δεν επέστρεψε τον κωδικό του νέου ακινήτου."), details=str(result)[:2000])
         return result
 
+    def update_listing(self, payload: dict) -> dict:
+        """Save an existing listing (``processing.update.plan_update`` builds the payload from the CRM's own
+        record, changing only the price, empty fields, missing tags and the remarks)."""
+        self.ensure_login()
+        if payload.get("ID") in (None, -1, 0):
+            raise ValueError("update_listing only saves existing listings (ID must be set)")
+        result = self.call("AdminSvc::UpdateListing", payload, retries=0)
+        return result if isinstance(result, dict) else {}
+
+    def download(self, url: str) -> bytes:
+        """A file the CRM serves (e.g. a listing photo), with this session's sign-in."""
+        self.ensure_login()
+        with self._lock:
+            res = self._client.get(url, follow_redirects=True, timeout=60)
+        res.raise_for_status()
+        return res.content
+
     def add_listing_note(self, listing_id: int, text: str) -> None:
         self.ensure_login()
         self.call("AdminSvc::AddListingUserNoteToHistory", {"ListingID": listing_id, "UserNoteID": 99, "Comment": text})

@@ -250,7 +250,7 @@ export default function App() {
         feedLabel={(n) => t("{n} in progress or added", { n })}
         feedHint={t("All details are uploaded and defaults are applied.")}
         steps={job.steps.filter((s) => s.id === "entry")}
-        listings={job.listings.filter((l) => ["submitting", "submitted"].includes(l.status))}
+        listings={job.listings.filter((l) => ["submitting", "submitted", "updated"].includes(l.status))}
         startedAt={job.steps.find((s) => s.id === "entry")?.started_at}
         onCancel={cancel}
         cancelling={cancelling}

@@ -17,8 +17,9 @@ interface Props {
 
 export function DoneView({ listings, onOpen, onNewSearch, onBack, manual }: Props) {
   const { t, tx, tn } = useT();
-  const done = listings.filter((l) => ["submitted", "failed", "skipped"].includes(l.status));
+  const done = listings.filter((l) => ["submitted", "updated", "failed", "skipped"].includes(l.status));
   const added = done.filter((l) => l.status === "submitted");
+  const updated = done.filter((l) => l.status === "updated");
   const failed = done.filter((l) => l.status === "failed");
   const remaining = listings.filter((l) => l.status === "found").length;
 
@@ -34,8 +35,12 @@ export function DoneView({ listings, onOpen, onNewSearch, onBack, manual }: Prop
           {failed.length ? <TriangleAlert className="size-10" /> : <CircleCheck className="size-10" />}
         </motion.div>
         <h2 className="text-2xl font-semibold">
-          {added.length
+          {added.length && updated.length
+            ? t("{added} added and {updated} updated in your CRM", { added: added.length, updated: updated.length })
+            : added.length
             ? tn(added.length, "{n} listing added to your CRM", "{n} listings added to your CRM")
+            : updated.length
+            ? tn(updated.length, "{n} listing updated in your CRM", "{n} listings updated in your CRM")
             : failed.length
               ? t("Nothing was added")
               : t("Done")}

@@ -10,7 +10,9 @@ What it checks:
 2. one listing whose owner is not yet in the CRM is created as Ιδιωτικό-Εμπιστευτικό with its
    contact, remarks (ad date + link), public 200 m circle, internal note and photos;
 3. the CRM shows exactly what was sent;
-4. the clean-up deletes that listing and contact and nothing else.
+4. updating it as a newer ad of the same property would (lower price, the other site's link) changes
+   exactly that and nothing else, and its photos can be read back and compared (no photo is added twice);
+5. the clean-up deletes that listing and contact and nothing else.
 """
 
 from __future__ import annotations
@@ -95,8 +97,25 @@ def test_live_pipeline_create_verify_delete():
         assert len(crm.listing_photos(listing_id)) == target.crm.photos_uploaded > 0
         notes = crm.listing_notes(listing_id)
         assert any("[ΔΟΚΙΜΗ AutoListing]" in n.get("Comment", "") for n in notes)
+
+        # 4) update it like a newer ad of the same property: cheaper, and also on the other site
+        photos_before = len(crm.listing_photos(listing_id))
+        assert pipeline._crm_photo_hashes(crm, listing_id) is not None, "the CRM's photos cannot be compared"
+        newer = target.model_copy(deep=True)
+        newer.price = int(target.price) - 1000
+        newer.other_urls = ["https://www.xe.gr/property/d/x/autolisting-live-test"]
+        newer.crm.existing_listing_id, newer.crm.existing_listing_code = listing_id, code
+        pipeline.update_listing(job, crm, ledger, newer, settings_store.get(), test_run=True)
+        assert newer.status == "updated", newer.status_reason
+        assert not job.updates_stopped, job.warnings[-1]  # nothing but the plan changed
+        after = crm.get_listing(code)
+        assert int(after["CurrentPrice"]) == newer.price and after["Statusid"] == 10
+        assert after["EntrustCust"][0]["Comments"] == entrust_remarks(target) + "\n" + newer.other_urls[0]
+        assert after["EntrustCust"][0]["Customerid"] == target.crm.customer_id
+        assert len(crm.listing_photos(listing_id)) == photos_before  # the same photos are not added again
+        assert any("Ενημέρωση από AutoListing" in n.get("Comment", "") for n in crm.listing_notes(listing_id))
     finally:
-        # 4) clean up, whatever happened above
+        # 5) clean up, whatever happened above
         result = pipeline.delete_created([row["id"]])[0]
     assert result["ok"], result["message"]
     with pytest.raises(Exception):

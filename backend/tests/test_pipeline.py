@@ -8,7 +8,7 @@ from app.ledger import Ledger
 from app.models import Area, SearchCriteria
 from app.processing.normalize import normalize
 
-from .fakes import FakeCRM
+from .fakes import FakeCRM, crm_record
 
 CHALANDRI = Area(label="Χαλάνδρι", name="Χαλάνδρι", city="Χαλάνδρι", crm_location_id=246, region_id=2, county_id=11, city_id=1107)
 
@@ -34,7 +34,8 @@ def test_submit_creates_contact_listing_note_and_photos(tmp_path, ready):
     pipeline.submit_listing(_job(), crm, ledger, ready, Settings(max_photos=3), test_run=True)
 
     kinds = [c[0] for c in crm.calls]
-    assert kinds[:3] == ["create_customer", "create_listing", "add_listing_note"]
+    # the phone is looked up once more just before the contact is created
+    assert kinds[:4] == ["find_customers", "create_customer", "create_listing", "add_listing_note"]
     assert kinds.count("upload_photo") == 3
     payload = next(c[1] for c in crm.calls if c[0] == "create_listing")
     assert payload["Statusid"] == 10 and payload["ListingCode"] == "25589"
@@ -184,3 +185,154 @@ def test_manual_upload_needs_a_link():
     with pytest.raises(AppError) as err:
         pipeline.JobManager().start_manual("https://www.google.com/ nothing here")
     assert err.value.code == "NO_LINKS"
+
+
+# --- one contact per owner, updates of listings already in the CRM -------------------------
+
+def _photo(kind: int) -> bytes:
+    """A small JPEG with its own picture (0: dark→light, 1: light→dark, 2: stripes, 3: blocks)."""
+    import io
+
+    from PIL import Image
+
+    img = Image.new("L", (180, 120))
+    img.putdata([
+        (x * 255 // 180) if kind == 0 else (255 - x * 255 // 180) if kind == 1
+        else (255 if (x // 20) % 2 else 0) if kind == 2 else (255 if (x // 45 + y // 40) % 2 else 30)
+        for y in range(120) for x in range(180)
+    ])
+    out = io.BytesIO()
+    img.convert("RGB").save(out, "JPEG", quality=85)
+    return out.getvalue()
+
+
+@pytest.fixture
+def photos(monkeypatch):
+    """Ad photo addresses ".../<n>.jpg" download as picture n; "...-small/<n>.jpg" is the same picture smaller."""
+    def download(url):
+        import io
+
+        from PIL import Image
+
+        n = int(url.rsplit("/", 1)[-1].split(".")[0])
+        content = _photo(n)
+        if "-small" in url:  # the same picture re-encoded at another size, as another site would serve it
+            out = io.BytesIO()
+            Image.open(io.BytesIO(content)).resize((90, 60)).save(out, "JPEG", quality=60)
+            content = out.getvalue()
+        return content, f"{n}.jpg"
+
+    monkeypatch.setattr(pipeline, "_download", download)
+
+
+def test_one_contact_for_all_listings_of_an_owner(tmp_path, spitogatos_raw):
+    """The owner's second listing used to fail: the CRM refuses a second contact with the same phone."""
+    first, second = (normalize("spitogatos", raw) for raw in spitogatos_raw)
+    for listing in (first, second):
+        listing.crm.region_id, listing.crm.county_id, listing.crm.city_id = 2, 11, 1107
+    assert first.owner.phone == second.owner.phone
+    crm, ledger, job = FakeCRM(), Ledger(tmp_path / "l.db"), _job()
+    created, updated, failed = pipeline._create_listings(job, crm, ledger, [first, second], Settings(max_photos=0))
+
+    assert (created, updated, failed) == (2, 0, 0)
+    assert [c[0] for c in crm.calls].count("create_customer") == 1
+    assert first.crm.customer_id == second.crm.customer_id == 5000
+    # both rows own the contact, so clean-up deletes it only with the owner's last listing
+    assert [r["customer_created"] for r in ledger.list()] == [1, 1]
+
+
+def test_a_contact_made_since_the_search_is_linked(tmp_path, ready):
+    crm = FakeCRM(customers={"6900000000": [{"Customerid": 88, "Lastname": "@ΙΔΙΩΤΗΣ"}]})
+    pipeline.submit_listing(_job(), crm, Ledger(tmp_path / "l.db"), ready, Settings(max_photos=0), contacts={})
+    assert "create_customer" not in [c[0] for c in crm.calls]
+    assert ready.crm.customer_id == 88 and ready.crm.customer_created is False
+
+
+def test_newer_ad_updates_the_crm_listing(tmp_path, spitogatos_raw, photos):
+    from app.processing.enrich import DuplicateChecker
+
+    crm, ledger = FakeCRM(), Ledger(tmp_path / "l.db")
+    old = normalize("spitogatos", spitogatos_raw[0])
+    old.crm.region_id, old.crm.county_id, old.crm.city_id = 2, 11, 1107
+    old.images = ["https://img.example/0.jpg", "https://img.example/1.jpg"]
+    pipeline.submit_listing(_job(), crm, ledger, old, Settings(max_photos=10), contacts={})
+    code = old.crm.listing_code
+    crm.customers = {"6900000000": [{"Customerid": 5000}]}
+    crm._customer_listings = {5000: [{"ID": old.crm.listing_id, "ListingCode": code, "Size": 102,
+                                      "ListingTypeDescription": "Πώληση"}]}
+
+    # The owner posts the property again: cheaper, on spitogatos with a new ad id, with one new photo
+    # (the other two are the same pictures, served smaller).
+    raw = {**spitogatos_raw[0], "detail": {**spitogatos_raw[0]["detail"], "id": 99999999, "price": 350000}}
+    new = normalize("spitogatos", raw)
+    new.crm.region_id, new.crm.county_id, new.crm.city_id = 2, 11, 1107
+    new.images = ["https://img.example-small/0.jpg", "https://img.example-small/1.jpg", "https://img.example/2.jpg"]
+    DuplicateChecker(crm, ledger).check(new)
+    assert new.status == "found" and new.crm.existing_listing_code == code
+    assert "350.000 €" in en(new.status_reason)
+
+    job = _job()
+    created, updated, failed = pipeline._create_listings(job, crm, ledger, [new], Settings(max_photos=10))
+    assert (created, updated, failed) == (0, 1, 0)
+    assert new.status == "updated" and new.crm.listing_code == code
+    assert [c[0] for c in crm.calls].count("create_listing") == 1  # no second listing
+    record = crm.listings[code]
+    assert record["CurrentPrice"] == 350000 and record["Statusid"] == 10
+    assert record["EntrustCust"][0]["Comments"].endswith(new.source_url)  # the new ad's link added
+    assert record["EntrustCust"][0]["Customerid"] == 5000
+    assert len(crm.photos[old.crm.listing_id]) == 3  # only the new picture was added
+    note = [c for c in crm.calls if c[0] == "add_listing_note"][-1][2]
+    assert "389.000 € → 350.000 €" in note and "Νέες φωτογραφίες: 1" in note
+    row = ledger.list()[0]
+    assert row["action"] == "updated" and row["crm_listing_code"] == code and not job.warnings
+
+    # The clean-up never deletes a listing AutoListing only updated.
+    monkeypatch_crm = pipeline.make_crm
+    try:
+        pipeline.make_crm = lambda settings: crm
+        result = pipeline.delete_created([row["id"]], ledger=ledger)[0]
+    finally:
+        pipeline.make_crm = monkeypatch_crm
+    assert result["ok"] is False and "only updated" in en(result["message"])
+    assert crm.listings[code]["Statusid"] == 10
+
+
+def test_updates_stop_when_the_crm_changes_more_than_planned(tmp_path, spitogatos_raw):
+    crm, ledger = FakeCRM(), Ledger(tmp_path / "l.db")
+    listings = []
+    for n, code in enumerate(("24000", "24001")):
+        listing = normalize("spitogatos", spitogatos_raw[0])
+        listing.uid = f"spitogatos:{n}"
+        listing.images = []
+        crm.listings[code] = crm_record(listing, code=code, listing_id=n + 1)
+        listing.price = 300000 + n
+        listing.crm.existing_listing_id, listing.crm.existing_listing_code = n + 1, code
+        listings.append(listing)
+    real_update = crm.update_listing
+
+    def careless_update(payload):  # a CRM that also resets the status
+        real_update(payload)
+        crm.listings[str(payload["ListingCode"])]["Statusid"] = 1
+
+    crm.update_listing = careless_update
+    job = _job()
+    created, updated, failed = pipeline._create_listings(job, crm, ledger, listings, Settings(max_photos=0))
+    assert (updated, failed) == (1, 1)
+    assert job.updates_stopped and job.warnings[0]["code"] == "UPDATE_CHANGED_MORE"
+    assert "Statusid: 10 → 1" in job.warnings[0]["details"]
+    assert listings[1].status == "failed" and "stopped" in en(listings[1].status_reason)
+    assert crm.listings["24001"]["CurrentPrice"] != 300001  # the second listing was not touched
+
+
+def test_a_newer_ad_with_nothing_new_is_skipped(tmp_path, spitogatos_raw):
+    from app.processing.enrich import DuplicateChecker
+
+    listing = normalize("spitogatos", spitogatos_raw[0])
+    listing.crm.region_id, listing.crm.county_id, listing.crm.city_id = 2, 11, 1107
+    listing.images = []
+    crm = FakeCRM(customers={"6900000000": [{"Customerid": 77}]},
+                  customer_listings={77: [{"ID": 1, "ListingCode": "24000", "Size": 102}]})
+    crm.listings["24000"] = crm_record(listing)
+    DuplicateChecker(crm, Ledger(tmp_path / "l.db")).check(listing)
+    assert listing.status == "duplicate" and "nothing new" in en(listing.status_reason)
+    assert listing.crm.url and listing.crm.existing_listing_id is None

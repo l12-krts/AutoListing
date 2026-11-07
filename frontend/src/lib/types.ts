@@ -89,6 +89,9 @@ export interface CRMMatch {
   location_label?: string | null;
   existing_customer_id?: number | null;
   existing_customer_name?: string | null;
+  /** The same property is already in the CRM: adding this ad updates that listing. */
+  existing_listing_id?: number | null;
+  existing_listing_code?: string | null;
   new_contact_name?: string | null;
   listing_id?: number | null;
   listing_code?: string | null;
@@ -98,7 +101,7 @@ export interface CRMMatch {
   url?: string | null;
 }
 
-export type ListingStatus = "found" | "duplicate" | "invalid" | "submitting" | "submitted" | "failed" | "skipped";
+export type ListingStatus = "found" | "duplicate" | "invalid" | "submitting" | "submitted" | "updated" | "failed" | "skipped";
 
 export interface Listing {
   uid: string;
@@ -138,6 +141,8 @@ export interface Listing {
   monthly_fees?: number | null;
   features: Record<string, boolean>;
   images: string[];
+  /** The same property's ads on the other site, merged into this one (their links go into the remarks). */
+  other_urls: string[];
   owner: Owner;
   location: ListingLocation;
   created_at?: string | null;
@@ -261,6 +266,8 @@ export interface LedgerRow {
   customer_created: number;
   photos: number;
   test_run: number;
+  /** "created" by AutoListing, or "updated" (an existing listing it only updated: never deleted). */
+  action: "created" | "updated";
   job_id: string;
   created_at: string;
   deleted_at?: string | null;

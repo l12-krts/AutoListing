@@ -31,7 +31,7 @@ for (const file of files) {
   }
 }
 // Ledger statuses are translated dynamically with t(row.status).
-const dynamic = new Set(["pending", "submitted", "failed", "deleted"]);
+const dynamic = new Set(["pending", "submitted", "updated", "unchanged", "failed", "deleted"]);
 const placeholders = (s) => [...s.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort().join(",");
 
 const missing = [...used].filter((k) => !defined.has(k));

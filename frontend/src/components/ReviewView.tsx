@@ -155,6 +155,15 @@ export function ReviewView({ listings, selected, setSelected, onOpen, onSubmit, 
               <p>
                 {t("Each one is created as Ιδιωτικό-Εμπιστευτικό with its photos, and the owner is saved as a contact (existing contacts are reused, never changed).")}
               </p>
+              {chosen.some((l) => l.crm.existing_listing_code) ? (
+                <p>
+                  {tn(
+                    chosen.filter((l) => l.crm.existing_listing_code).length,
+                    "{n} is already in the CRM: that listing gets the new price, the details it is missing, the ad's link and new photos. Nothing it has is overwritten.",
+                    "{n} are already in the CRM: those listings get the new price, the details they are missing, the ad's link and new photos. Nothing they have is overwritten.",
+                  )}
+                </p>
+              ) : null}
               {devMode ? (
                 <Checkbox isSelected={testRun} onChange={setTestRun}>
                   <Checkbox.Content>

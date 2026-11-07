@@ -13,12 +13,14 @@ export function StatusChip({ listing }: { listing: Listing }) {
     invalid: { color: "warning", label: t("Missing data") },
     submitting: { color: "accent", label: t("Adding…") },
     submitted: { color: "success", label: t("Added") },
+    updated: { color: "success", label: t("Updated") },
     failed: { color: "danger", label: t("Failed") },
     skipped: { color: "default", label: t("Dry run") },
   };
-  const s = map[listing.status];
+  const s =
+    listing.status === "found" && listing.crm.existing_listing_code ? { color: "accent" as const, label: t("Update") } : map[listing.status];
   const chip = (
-    <Chip size="sm" color={s.color} variant={listing.status === "submitted" ? "primary" : "soft"}>
+    <Chip size="sm" color={s.color} variant={listing.status === "submitted" || listing.status === "updated" ? "primary" : "soft"}>
       {s.label}
     </Chip>
   );

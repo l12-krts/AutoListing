@@ -94,6 +94,9 @@ class CRMMatch(BaseModel):
     district_id: Optional[int] = None
     existing_customer_id: Optional[int] = None
     existing_customer_name: Optional[str] = None
+    # The same property is already in the CRM: adding this ad updates that listing instead of creating one.
+    existing_listing_id: Optional[int] = None
+    existing_listing_code: Optional[str] = None
     new_contact_name: Optional[str] = None  # name the owner contact will get if created, e.g. "@ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ"
     listing_id: Optional[int] = None
     listing_code: Optional[str] = None
@@ -103,7 +106,7 @@ class CRMMatch(BaseModel):
     url: Optional[str] = None
 
 
-ListingStatus = Literal["found", "duplicate", "invalid", "submitting", "submitted", "failed", "skipped"]
+ListingStatus = Literal["found", "duplicate", "invalid", "submitting", "submitted", "updated", "failed", "skipped"]
 
 
 class Listing(BaseModel):
@@ -154,6 +157,8 @@ class Listing(BaseModel):
     features: dict[str, bool] = Field(default_factory=dict)
 
     images: list[str] = Field(default_factory=list)
+    # The same property's ads on the other site, merged into this one (their links go into the remarks).
+    other_urls: list[str] = Field(default_factory=list)
     owner: Owner = Field(default_factory=Owner)
     location: Location = Field(default_factory=Location)
 
