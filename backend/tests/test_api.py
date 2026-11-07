@@ -42,3 +42,16 @@ def test_search_requires_an_area():
 
 def test_ledger_starts_empty():
     assert client.get("/api/ledger").json() == []
+
+
+def test_manual_links_preview():
+    res = client.post("/api/manual/links", json={
+        "text": "https://www.spitogatos.gr/aggelia/1119781355\nhttps://www.example.com/x",
+    }).json()
+    assert res["links"] == [{"source": "spitogatos", "id": "19781355", "url": "https://www.spitogatos.gr/aggelia/1119781355"}]
+    assert res["rejected"] == ["https://www.example.com/x"]
+
+
+def test_manual_upload_without_links_is_refused():
+    res = client.post("/api/manual", json={"text": "hello"})
+    assert res.status_code == 400 and res.json()["error"]["code"] == "NO_LINKS"

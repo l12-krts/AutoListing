@@ -2,8 +2,9 @@
 
 A *search job* scrapes the selected sites, keeps only private listings, normalises them
 and checks them against the CRM, then waits for the user to review. A *submit* on the
-same job creates the selected listings in the CRM. Every step reports progress as
-events that the UI streams (``/api/jobs/<id>/events``).
+same job creates the selected listings in the CRM. A *manual job* reads ads from links the
+user pasted and creates them in the CRM straight away (``run_manual``). Every step reports
+progress as events that the UI streams (``/api/jobs/<id>/events``).
 """
 
 from __future__ import annotations
@@ -24,13 +25,14 @@ import httpx
 from .browser import BrowserSession
 from .config import Settings, settings_store
 from .entry.crm import CRMClient
-from .errors import AppError, CancelledError, CRMAuthError, wrap_exception
+from .errors import AppError, CancelledError, CRMAuthError, ListingGoneError, wrap_exception
 from .i18n import L, Text, en, join
 from .ledger import Ledger, ledger as default_ledger
 from .models import SOURCE_LABELS, Listing, SearchCriteria
 from .name_model import name_model
 from .processing.enrich import DuplicateChecker, LocationResolver, mark_cross_site_duplicates
 from .processing.filters import floor_matches, posted_matches
+from .processing.links import AdLink, parse_links
 from .processing.mapping import contact_name, customer_payload, listing_payload, note_text
 from .processing.names import has_latin
 from .processing.normalize import MISSING_SIZE, normalize
@@ -80,10 +82,13 @@ STEP_LABELS = {
 
 
 class Job:
-    def __init__(self, criteria: SearchCriteria):
+    def __init__(self, criteria: SearchCriteria, kind: str = "search", links: Optional[list[str]] = None):
         self.id = uuid.uuid4().hex[:12]
         self.created_at = _now()
         self.criteria = criteria
+        # "search": search → review → submit. "manual": pasted ad links, created in the CRM straight away.
+        self.kind = kind
+        self.links = links or []
         self.state = "running"  # running → review → submitting → done | error | cancelled
         self.steps: dict[str, dict] = {}
         self.listings: dict[str, Listing] = {}
@@ -151,6 +156,8 @@ class Job:
             return {
                 "id": self.id,
                 "created_at": self.created_at,
+                "kind": self.kind,
+                "links": self.links,
                 "state": self.state,
                 "criteria": self.criteria.model_dump(),
                 "steps": list(self.steps.values()),
@@ -210,13 +217,36 @@ class JobManager:
                                L("Another search is still running.", "Μια άλλη αναζήτηση βρίσκεται σε εξέλιξη."),
                                L("Wait for it to finish or stop it first.", "Περιμένετε να τελειώσει ή σταματήστε την."))
             job = Job(criteria)
-            self.jobs[job.id] = job
-            # keep memory bounded
-            for old_id in list(self.jobs)[:-20]:
-                if self.jobs[old_id].state not in ("running", "submitting"):
-                    del self.jobs[old_id]
+            self._add(job)
         self._start_thread(job, run_search, self.ledger)
         return job
+
+    def start_manual(self, text: str, test_run: bool = False) -> Job:
+        """Upload the ads behind pasted links (see ``run_manual``)."""
+        links, rejected = parse_links(text)
+        if not links:
+            raise AppError("NO_LINKS", L("No ad links", "Δεν βρέθηκαν σύνδεσμοι αγγελιών"),
+                           L("Paste at least one link to an xe.gr or spitogatos.gr ad.",
+                             "Επικολλήστε τουλάχιστον έναν σύνδεσμο αγγελίας από το xe.gr ή το spitogatos.gr."),
+                           details="\n".join(rejected))
+        with self._lock:
+            if self.active():
+                raise AppError("BUSY", L("Already working", "Εκτελείται ήδη"),
+                               L("Another task is still running.", "Μια άλλη εργασία βρίσκεται σε εξέλιξη."),
+                               L("Wait for it to finish or stop it first.", "Περιμένετε να τελειώσει ή σταματήστε την."))
+            job = Job(SearchCriteria(sources=sorted({link.source for link in links})), kind="manual",
+                      links=[link.url for link in links])
+            job.test_run = test_run
+            self._add(job)
+        self._start_thread(job, run_manual, links, rejected, self.ledger)
+        return job
+
+    def _add(self, job: Job) -> None:
+        self.jobs[job.id] = job
+        # keep memory bounded
+        for old_id in list(self.jobs)[:-20]:
+            if self.jobs[old_id].state not in ("running", "submitting"):
+                del self.jobs[old_id]
 
     def start_submit(self, job: Job, uids: list[str], test_run: bool = False) -> Job:
         with self._lock:
@@ -242,6 +272,19 @@ def make_crm(settings: Settings) -> CRMClient:
     return CRMClient(settings.crm_base_url, settings.crm_username, settings.crm_password)
 
 
+def _sign_in(job: Job, settings: Settings) -> CRMClient:
+    job.step("connect", "running", L("Signing in…", "Σύνδεση…"))
+    crm = make_crm(settings)
+    try:
+        info = crm.login()
+    except CRMAuthError:
+        job.step("connect", "error", L("The CRM rejected the username or password.",
+                                       "Το CRM δεν δέχτηκε το όνομα χρήστη ή τον κωδικό."))
+        raise
+    job.step("connect", "done", L(f"Signed in as {info.get('User')}", f"Συνδεθήκατε ως {info.get('User')}"))
+    return crm
+
+
 def run_search(job: Job, ledger: Ledger) -> None:
     settings = settings_store.get()
     criteria = job.criteria
@@ -258,15 +301,7 @@ def run_search(job: Job, ledger: Ledger) -> None:
         job.step(step_id, "pending")
 
     # 1. CRM (needed for locations + duplicate checks)
-    job.step("connect", "running", L("Signing in…", "Σύνδεση…"))
-    crm = make_crm(settings)
-    try:
-        info = crm.login()
-    except CRMAuthError:
-        job.step("connect", "error", L("The CRM rejected the username or password.",
-                                       "Το CRM δεν δέχτηκε το όνομα χρήστη ή τον κωδικό."))
-        raise
-    job.step("connect", "done", L(f"Signed in as {info.get('User')}", f"Συνδεθήκατε ως {info.get('User')}"))
+    crm = _sign_in(job, settings)
 
     raw_items: list[tuple[str, dict]] = []
     browser = BrowserSession(settings, cancel=job.cancel)
@@ -338,23 +373,13 @@ def run_search(job: Job, ledger: Ledger) -> None:
             else:
                 dupes.check(listing)
         if not listing.crm.existing_customer_id:
-            owner = listing.owner
-            name = name_model.owner_name(owner)
-            owner.crm_first_name, owner.crm_last_name, owner.gender = name.first, name.last, name.gender
-            latin_names += name.source == "rules" and not name.foreign and has_latin(f"{name.first or ''} {name.last}")
-            listing.crm.new_contact_name = " ".join(x for x in contact_name(owner) if x)
+            latin_names += _name_new_contact(listing)
         job.listing_event(listing)
         job.step("match", "running", L(f"Checked {i} of {total}", f"Ελέγχθηκαν {i} από {total}"), i, total)
     mark_cross_site_duplicates(listings)
     for listing in listings:
         job.listing_event(listing)
-    if latin_names and not name_model.is_ready():
-        job.warn(AppError(
-            "NAME_MODEL_MISSING", L("Owner names in Latin letters", "Ονόματα ιδιοκτητών με λατινικούς χαρακτήρες"),
-            L(f"{latin_names} owner name{'s' if latin_names != 1 else ''} will be saved in Latin letters.",
-              f"{latin_names} όνομ{'α' if latin_names == 1 else 'ατα'} ιδιοκτητών θα αποθηκευτ{'εί' if latin_names == 1 else 'ούν'} με λατινικούς χαρακτήρες."),
-            L("Download the name model in Settings to write them in Greek.",
-              "Κατεβάστε το μοντέλο ονομάτων από τις Ρυθμίσεις για να γράφονται στα ελληνικά.")))
+    _warn_latin_names(job, latin_names)
     ready = sum(1 for l in listings if l.status == "found")
     job.step("match", "done", L(f"{ready} ready to add", f"{ready} έτοιμ{'ο' if ready == 1 else 'α'} για καταχώρηση"))
     crm.close()
@@ -370,6 +395,25 @@ def run_search(job: Job, ledger: Ledger) -> None:
 
 def _raise_cancel():
     raise CancelledError()
+
+
+def _name_new_contact(listing: Listing) -> bool:
+    """Name the owner's new CRM contact. True when the name stays in Latin letters (no name model)."""
+    owner = listing.owner
+    name = name_model.owner_name(owner)
+    owner.crm_first_name, owner.crm_last_name, owner.gender = name.first, name.last, name.gender
+    listing.crm.new_contact_name = " ".join(x for x in contact_name(owner) if x)
+    return name.source == "rules" and not name.foreign and has_latin(f"{name.first or ''} {name.last}")
+
+
+def _warn_latin_names(job: Job, latin_names: int) -> None:
+    if latin_names and not name_model.is_ready():
+        job.warn(AppError(
+            "NAME_MODEL_MISSING", L("Owner names in Latin letters", "Ονόματα ιδιοκτητών με λατινικούς χαρακτήρες"),
+            L(f"{latin_names} owner name{'s' if latin_names != 1 else ''} will be saved in Latin letters.",
+              f"{latin_names} όνομ{'α' if latin_names == 1 else 'ατα'} ιδιοκτητών θα αποθηκευτ{'εί' if latin_names == 1 else 'ούν'} με λατινικούς χαρακτήρες."),
+            L("Download the name model in Settings to write them in Greek.",
+              "Κατεβάστε το μοντέλο ονομάτων από τις Ρυθμίσεις για να γράφονται στα ελληνικά.")))
 
 
 def _reporter(job: Job, step_id: str):
@@ -410,6 +454,160 @@ def _read_details(job: Job, scraper, source: str, summaries: list[dict], offset:
         job.listing_event(listing)
 
 
+# --- manual upload ---------------------------------------------------------------------
+
+def run_manual(job: Job, links: list[AdLink], rejected: list[str], ledger: Ledger) -> None:
+    """Manual upload: read each pasted ad and create it in the CRM straight away.
+
+    No search, no private-owner filter, no duplicate checks (neither the CRM's listings nor the
+    ledger of earlier uploads) and no review. What every CRM listing needs still happens: the
+    CRM location, office defaults, and the owner contact (an existing contact with the same
+    phone is linked, never modified or created twice).
+    """
+    settings = settings_store.get()
+    for step_id in ["connect", "browser", "details", "match", "entry"]:
+        job.step(step_id, "pending")
+    if rejected:
+        n = len(rejected)
+        job.warn(AppError(
+            "LINKS_IGNORED", L("Some links were ignored", "Κάποιοι σύνδεσμοι αγνοήθηκαν"),
+            L(f"{n} link{'s are' if n != 1 else ' is'} not an xe.gr or spitogatos.gr ad.",
+              f"{n} σύνδεσμ{'οι δεν είναι αγγελίες' if n != 1 else 'ος δεν είναι αγγελία'} του xe.gr ή του spitogatos.gr."),
+            details="\n".join(rejected)))
+
+    crm = _sign_in(job, settings)
+    try:
+        unread = _read_links(job, links, settings)
+
+        # Processing: only what the CRM needs to create the listing.
+        ready = [l for l in job.listings.values() if l.status == "found"]
+        job.step("match", "running", L("Finding the CRM area and the owner's contact…",
+                                       "Εύρεση περιοχής στο CRM και επαφής ιδιοκτήτη…"), 0, len(ready))
+        resolver = LocationResolver(crm)
+        owners = DuplicateChecker(crm, ledger)
+        latin_names = 0
+        for i, listing in enumerate(ready, 1):
+            job.cancel.is_set() and _raise_cancel()
+            if not resolver.resolve(listing):
+                listing.status = "failed"
+                listing.status_reason = L("Could not match the area to a CRM location.",
+                                          "Η περιοχή δεν αντιστοιχεί σε περιοχή του CRM.")
+            elif not listing.size_sqm:
+                listing.status = "failed"
+                listing.status_reason = MISSING_SIZE
+            else:
+                owners.link_owner(listing)
+                if not listing.crm.existing_customer_id:
+                    latin_names += _name_new_contact(listing)
+            job.listing_event(listing)
+            job.step("match", "running", L(f"Checked {i} of {len(ready)}", f"Ελέγχθηκαν {i} από {len(ready)}"),
+                     i, len(ready))
+        _warn_latin_names(job, latin_names)
+        targets = [l for l in ready if l.status == "found"]
+        job.step("match", "done" if len(targets) == len(ready) else "warning",
+                 L(f"{len(targets)} ready to add", f"{len(targets)} έτοιμ{'ο' if len(targets) == 1 else 'α'} για καταχώρηση"))
+
+        # Entry
+        job.step("entry", "running", L("Creating listings…", "Καταχώρηση ακινήτων…"), 0, len(targets))
+        created, _ = _create_listings(job, crm, ledger, targets, settings, check_ledger=False)
+    finally:
+        crm.close()
+    job.summary = {
+        "links": len(links),
+        "read": len(links) - unread,
+        "created": created,
+        "failed": sum(1 for l in job.listings.values() if l.status == "failed"),
+        "dry_run": settings.dry_run,
+    }
+    job.set_state("done")
+
+
+def _read_links(job: Job, links: list[AdLink], settings: Settings) -> int:
+    """Read each pasted ad into ``job.listings`` (spitogatos.gr first, like a search). An ad that
+    cannot be read is listed as failed, with the reason. Returns how many could not be read."""
+    total = len(links)
+    by_source: dict[str, list[AdLink]] = {}
+    for link in links:
+        by_source.setdefault(link.source, []).append(link)
+    done = unread = 0
+
+    def give_up(rest: list[AdLink], reason: Text) -> None:
+        nonlocal done, unread
+        for link in rest:
+            _link_failed(job, link, reason)
+        done += len(rest)
+        unread += len(rest)
+
+    browser = BrowserSession(settings, cancel=job.cancel)
+    try:
+        job.step("browser", "running", L("Starting Chrome in the background…", "Εκκίνηση του Chrome στο παρασκήνιο…"))
+        browser.start()
+        job.step("browser", "done", L("Ready", "Έτοιμο"))
+
+        for source in sorted(by_source, key=lambda s: s == "xe"):
+            label, site_links = SOURCE_LABELS[source], by_source[source]
+            job.step("details", "running", L(f"Opening {label}…", f"Άνοιγμα του {label}…"), done, total)
+            scraper = SCRAPERS[source](browser, _reporter(job, "details"),
+                                       notify=lambda title, message, source=source: job.notice(source, title, message))
+            try:
+                scraper.open()
+            except CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                err = wrap_exception(exc, f"opening {label}")
+                job.warn(err)
+                give_up(site_links, err.message)
+                continue
+            for n, link in enumerate(site_links):
+                job.cancel.is_set() and _raise_cancel()
+                job.step("details", "running", L(f"{label}: ad {done + 1} of {total}", f"{label}: αγγελία {done + 1} από {total}"),
+                         done, total)
+                try:
+                    listing = _read_link(scraper, link)
+                except CancelledError:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    err = wrap_exception(exc, f"reading {link.url}")
+                    if err.code == "LISTING_GONE":
+                        log.info("The %s ad %s is gone", label, link.url)
+                    else:
+                        log.warning("Could not read %s: %s", link.url, en(err.message))
+                        job.warn(err)
+                    if err.code == "SITE_BLOCKED":  # the site stopped answering: the rest would fail the same way
+                        give_up(site_links[n:], err.message)
+                        break
+                    give_up([link], err.message)
+                    continue
+                done += 1
+                job.listings[listing.uid] = listing
+                job.listing_event(listing)
+    finally:
+        browser.close()
+
+    read = total - unread
+    job.step("details", "done" if not unread else "warning",
+             L(f"{read} of {total} ad{'s' if total != 1 else ''} read",
+               f"Διαβάστηκ{'ε' if read == 1 else 'αν'} {read} από {total} αγγελί{'α' if total == 1 else 'ες'}"),
+             total, total)
+    return unread
+
+
+def _read_link(scraper, link: AdLink) -> Listing:
+    summary: dict = {"id": link.id, "url": link.url} if link.source == "xe" else {"id": link.id}
+    raw = scraper.details(summary)
+    if not raw.get("detail"):  # spitogatos.gr answers an unknown or removed ad with nothing
+        raise ListingGoneError(SOURCE_LABELS[link.source], link.url)
+    return normalize(link.source, raw)
+
+
+def _link_failed(job: Job, link: AdLink, reason: Text) -> None:
+    """A pasted link whose ad could not be read: shown with the others, as failed."""
+    listing = Listing(uid=link.uid, source=link.source, source_id=link.id, source_url=link.url,
+                      property_type_label="", title=link.url, status="failed", status_reason=reason, selected=False)
+    job.listings[listing.uid] = listing
+    job.listing_event(listing)
+
+
 # --- entry -----------------------------------------------------------------------------
 
 _photo_http = None
@@ -434,7 +632,15 @@ def run_submit(job: Job, uids: list[str], ledger: Ledger) -> None:
     job.step("entry", "running", L("Signing in to the CRM…", "Σύνδεση στο CRM…"), 0, len(targets))
     crm = make_crm(settings)
     crm.login()
+    created, failed = _create_listings(job, crm, ledger, targets, settings)
+    crm.close()
+    job.summary = {**job.summary, "created": created, "failed": failed, "dry_run": settings.dry_run}
+    job.set_state("done")
 
+
+def _create_listings(job: Job, crm: CRMClient, ledger: Ledger, targets: list[Listing], settings: Settings,
+                     check_ledger: bool = True) -> tuple[int, int]:
+    """The "entry" step: create each listing in the CRM. Returns (created, failed)."""
     created = failed = 0
     for i, listing in enumerate(targets, 1):
         if job.cancel.is_set():
@@ -445,7 +651,7 @@ def run_submit(job: Job, uids: list[str], ledger: Ledger) -> None:
         listing.status_reason = ""
         job.listing_event(listing)
         try:
-            submit_listing(job, crm, ledger, listing, settings, test_run=job.test_run)
+            submit_listing(job, crm, ledger, listing, settings, test_run=job.test_run, check_ledger=check_ledger)
             created += 1 if listing.status == "submitted" else 0
         except CancelledError:
             raise
@@ -462,18 +668,17 @@ def run_submit(job: Job, uids: list[str], ledger: Ledger) -> None:
              L(f"{created} added" + (f", {failed} failed" if failed else ""),
                f"{created} καταχωρήθηκ{'ε' if created == 1 else 'αν'}" + (f", {failed} απέτυχ{'ε' if failed == 1 else 'αν'}" if failed else "")),
              len(targets), len(targets))
-    crm.close()
-    job.summary = {**job.summary, "created": created, "failed": failed, "dry_run": settings.dry_run}
-    job.set_state("done")
+    return created, failed
 
 
 def submit_listing(job: Job, crm: CRMClient, ledger: Ledger, listing: Listing, settings: Settings,
-                   test_run: bool = False) -> None:
-    """Create one listing (and its owner contact) in the CRM."""
+                   test_run: bool = False, check_ledger: bool = True) -> None:
+    """Create one listing (and its owner contact) in the CRM. ``check_ledger=False`` (manual
+    upload) creates it even when the same ad was added before."""
     if listing.crm.region_id is None or not listing.size_sqm:
         raise AppError("INVALID", L("Missing data", "Λείπουν στοιχεία"),
                        L("This listing is missing its area or location.", "Λείπει το εμβαδόν ή η περιοχή του ακινήτου."))
-    if ledger.active_submission(listing.uid):
+    if check_ledger and ledger.active_submission(listing.uid):
         listing.status = "duplicate"
         listing.status_reason = L("Already added to the CRM.", "Έχει ήδη καταχωρηθεί στο CRM.")
         return

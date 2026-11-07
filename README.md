@@ -70,6 +70,15 @@ only on your computer, in `~/.autolisting/settings.json`.
 4. Press **Add to CRM** and confirm. When it finishes, each new listing has an **Open** button that
    takes you straight to it in the CRM.
 
+### Manual upload (from links)
+
+Already have the ads? Press **Manual upload** in the top-right corner and paste one or more links to
+xe.gr or spitogatos.gr ads (one per line). The box shows how many ads it recognised and which links are
+not ads. Press **Add to CRM** and each ad is read and created in the CRM straight away: there is no
+search, no private-owner filter, no duplicate check and no review step, so an ad you paste twice is
+added twice. The owner is still saved as a contact the usual way (an existing contact with the same
+phone is linked, never changed). Links that could not be added are listed with the reason.
+
 ### If something goes wrong
 
 A short message explains what happened and what to try. **Copy error** copies the technical details

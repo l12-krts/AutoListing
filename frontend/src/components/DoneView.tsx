@@ -1,7 +1,7 @@
 import { Button, Card } from "@heroui/react";
-import { CircleCheck, ExternalLink, RotateCcw, TriangleAlert } from "lucide-react";
+import { CircleCheck, ExternalLink, Link2, RotateCcw, TriangleAlert } from "lucide-react";
 import { motion } from "motion/react";
-import { formatPrice, openExternal } from "../lib/format";
+import { formatPrice, isUnreadAd, listingName, openExternal } from "../lib/format";
 import { useT } from "../lib/i18n";
 import type { Listing } from "../lib/types";
 import { StatusChip } from "./ListingCard";
@@ -11,9 +11,11 @@ interface Props {
   onOpen: (l: Listing) => void;
   onNewSearch: () => void;
   onBack: () => void;
+  /** A manual upload: the main button pastes more links instead of starting a new search. */
+  manual?: boolean;
 }
 
-export function DoneView({ listings, onOpen, onNewSearch, onBack }: Props) {
+export function DoneView({ listings, onOpen, onNewSearch, onBack, manual }: Props) {
   const { t, tx, tn } = useT();
   const done = listings.filter((l) => ["submitted", "failed", "skipped"].includes(l.status));
   const added = done.filter((l) => l.status === "submitted");
@@ -56,11 +58,12 @@ export function DoneView({ listings, onOpen, onNewSearch, onBack }: Props) {
               className="flex items-center gap-3 py-3"
             >
               <div className="min-w-0 flex-1">
-                <button type="button" className="truncate text-left font-medium hover:underline" onClick={() => onOpen(l)}>
-                  {l.property_type_label}, {l.size_sqm} m² · {[l.location.subarea, l.location.area].filter(Boolean).join(", ")}
+                <button type="button" className="max-w-full truncate text-left font-medium hover:underline" onClick={() => onOpen(l)}>
+                  {listingName(l)}
                 </button>
                 <div className="text-sm text-muted">
-                  {formatPrice(l.price)} · {l.source_label}
+                  {isUnreadAd(l) ? "" : `${formatPrice(l.price)} · `}
+                  {l.source_label}
                   {l.crm.listing_code
                     ? ` · ${t("Code {code}", { code: l.crm.listing_code })} · ${t("{n} photos", { n: l.crm.photos_uploaded })}`
                     : ""}
@@ -86,8 +89,8 @@ export function DoneView({ listings, onOpen, onNewSearch, onBack }: Props) {
           </Button>
         ) : null}
         <Button onPress={onNewSearch}>
-          <RotateCcw className="size-4" />
-          {t("New search")}
+          {manual ? <Link2 className="size-4" /> : <RotateCcw className="size-4" />}
+          {manual ? t("Upload more links") : t("New search")}
         </Button>
       </div>
     </motion.div>

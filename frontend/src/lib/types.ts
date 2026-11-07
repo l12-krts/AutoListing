@@ -176,9 +176,15 @@ export interface AppErrorInfo {
 
 export type JobState = "running" | "review" | "submitting" | "done" | "error" | "cancelled";
 
+/** "search": search → review → add. "manual": pasted ad links, added to the CRM straight away. */
+export type JobKind = "search" | "manual";
+
 export interface JobSnapshot {
   id: string;
   created_at: string;
+  kind: JobKind;
+  /** Manual upload: the ad links being uploaded. */
+  links: string[];
   state: JobState;
   criteria: SearchCriteria;
   steps: Step[];
@@ -258,4 +264,11 @@ export interface LedgerRow {
   job_id: string;
   created_at: string;
   deleted_at?: string | null;
+}
+
+/** The ads a pasted text links to (manual upload). */
+export interface AdLinks {
+  links: { source: Source; id: string; url: string }[];
+  /** Links that are not an xe.gr / spitogatos.gr ad. */
+  rejected: string[];
 }

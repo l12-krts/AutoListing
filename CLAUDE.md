@@ -10,17 +10,24 @@ AutoListing is a desktop app for a Greek real estate office (React Real Estate, 
 
 Pipeline: **Scraping → Processing → Entry**, orchestrated by `backend/app/pipeline.py`.
 
+**Manual upload** (header button → `ManualUpload.tsx`, `POST /api/manual`, `pipeline.run_manual`): the user
+pastes xe.gr / spitogatos.gr ad links (`processing/links.py` parses them; `POST /api/manual/links` previews)
+and each ad is read and created straight away (job `kind: "manual"`). No search, no private filter, no
+duplicate checks (`submit_listing(check_ledger=False)`) and no review; the CRM location, office defaults and
+the owner contact (existing contact by phone linked via `DuplicateChecker.link_owner`) still apply. A link
+that cannot be read becomes a failed placeholder `Listing` (empty `property_type_label`, see `isUnreadAd`).
+
 ```
 backend/app/
   browser.py        undetected-chromedriver session (hidden window, in-page fetch, crash restart)
   scrapers/         xe.py, spitogatos.py — return PRIVATE listings only (raw dicts)
-  processing/       vocab.py (CRM ids/values), normalize.py (raw → models.Listing),
+  processing/       links.py (pasted ad links → site + id), vocab.py (CRM ids/values), normalize.py (raw → models.Listing),
                     defaults.py (office defaults for homes), enrich.py (CRM location match + duplicate
                     checks), mapping.py (Listing → CRM payloads), names.py (+ greek_first_names.py:
                     owner name → Greek capitals + gender, the grammar/prompt for the name model)
   name_model.py     the downloadable local model that writes owner names (llama.cpp, CPU)
   entry/crm.py      CRM JSON-RPC client (login, locations, customers, listings, photos, notes, delete)
-  pipeline.py       Job model, events, run_search / run_submit / delete_created
+  pipeline.py       Job model, events, run_search / run_submit / run_manual / delete_created
   ledger.py         SQLite record of everything we created in the CRM (dedupe + safe clean-up)
   main.py           FastAPI routes + SSE event stream; run.py starts uvicorn on 127.0.0.1
 frontend/

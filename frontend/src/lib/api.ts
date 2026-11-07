@@ -1,4 +1,5 @@
 import type {
+  AdLinks,
   AppErrorInfo,
   Area,
   JobEvent,
@@ -113,6 +114,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ uids, test_run: testRun }),
     }),
+  /** Which ads the pasted text links to (parsed by the backend, exactly like the upload). */
+  adLinks: (text: string) => request<AdLinks>("/api/manual/links", { method: "POST", body: JSON.stringify({ text }) }),
+  /** Manual upload: read the linked ads and add them to the CRM straight away (no duplicate checks, no review). */
+  startManual: (text: string, testRun = false) =>
+    request<JobSnapshot>("/api/manual", { method: "POST", body: JSON.stringify({ text, test_run: testRun }) }),
   cancel: (id: string) => request<{ ok: boolean }>(`/api/jobs/${id}/cancel`, { method: "POST" }),
   ledger: (includeDeleted = false) => request<LedgerRow[]>(`/api/ledger?include_deleted=${includeDeleted}`),
   deleteCreated: (ids: number[]) =>
