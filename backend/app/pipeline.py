@@ -341,7 +341,7 @@ def run_search(job: Job, ledger: Ledger) -> None:
             owner = listing.owner
             name = name_model.owner_name(owner)
             owner.crm_first_name, owner.crm_last_name, owner.gender = name.first, name.last, name.gender
-            latin_names += name.source == "rules" and has_latin(f"{name.first or ''} {name.last}")
+            latin_names += name.source == "rules" and not name.foreign and has_latin(f"{name.first or ''} {name.last}")
             listing.crm.new_contact_name = " ".join(x for x in contact_name(owner) if x)
         job.listing_event(listing)
         job.step("match", "running", L(f"Checked {i} of {total}", f"Ελέγχθηκαν {i} από {total}"), i, total)

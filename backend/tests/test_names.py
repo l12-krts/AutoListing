@@ -61,9 +61,7 @@ def test_rule_based_without_the_model():
     assert names.rule_based(["Αλεξ"], ["Πέτρου"]).as_json() == {"name": "ΑΛΕΞ", "lastname": "ΠΕΤΡΟΥ", "gender": None}
 
 
-def test_foreign_names_are_written_letter_by_letter():
-    assert (names.foreign_spelling("john"), names.foreign_spelling("Adams")) == ("ΤΖΩΗΝ", "ΑΔΑΜΣ")
-    assert names.foreign_spelling("Müller-Brown") == "ΜΟΥΛΛΕΡ-ΜΠΡΩΟΥΝ"
+def test_foreign_names_are_recognised():
     assert all(map(names.looks_foreign, ["adams", "Smith", "Brown", "Sophie", "Ivanova", "Popescu", "Kowalski"]))
     # Greek names, Greeklish "h" for Η, listed first names ending in a consonant
     assert not any(map(names.looks_foreign, ["Ioannou", "Dimitrhs", "Nikolaidhs", "Michail", "Avraam", "Peter"]))
@@ -71,11 +69,15 @@ def test_foreign_names_are_written_letter_by_letter():
     assert names.forced_origin(["Alex"], ["Petrou"]) is True  # a Greek surname ending
     assert names.forced_origin(["Γιάννης"], []) is True
     assert names.forced_origin(["Peter"], ["Miller"]) is None  # the model tells
+    assert names.forced_origin(["Anna"], []) is True  # a Greek first name and nothing else
 
 
-def test_rule_based_writes_foreign_names_in_greek_letters():
-    assert names.rule_based(["john"], ["adams"]).as_json() == {"name": "ΤΖΩΗΝ", "lastname": "ΑΔΑΜΣ", "gender": None}
-    assert names.rule_based(["Maria"], ["Smith"]).as_json() == {"name": "ΜΑΡΙΑ", "lastname": "ΣΜΙΤΗ", "gender": "female"}
+def test_rule_based_keeps_foreign_names_in_latin_capitals():
+    john = names.rule_based(["john"], ["adams"])
+    assert john.as_json() == {"name": "JOHN", "lastname": "ADAMS", "gender": None} and john.foreign
+    assert names.rule_based(["Maria"], ["Smith"]).as_json() == {"name": "MARIA", "lastname": "SMITH", "gender": "female"}
+    assert names.rule_based(["José"], ["Müller-Brown"]).as_json() == {"name": "JOSE", "lastname": "MULLER-BROWN", "gender": None}
+    assert not names.rule_based(["georgios"], ["ioannou"]).foreign
 
 
 def test_grammar_limits_the_answer():
@@ -89,7 +91,8 @@ def test_grammar_limits_the_answer():
     assert "ΙΔΙΩΤΗΣ" in names.grammar(["maria"], ["kons"])
     # a name that cannot be Greek: only the letter-by-letter answer
     foreign = names.grammar(["john"], ["adams"])
-    assert '"false, ' in foreign and '"true, ' not in foreign and '"ΤΖΩΗΝ"' in foreign and '"ΑΔΑΜΣ"' in foreign
+    assert '"false, ' in foreign and '"true, ' not in foreign and '"JOHN"' in foreign and '"ADAMS"' in foreign
+    assert "ΤΖ" not in foreign  # no Greek spelling is offered
     assert '"true, ' in names.grammar(["Alex"], ["Petrou"]) and '"false, ' not in names.grammar(["Alex"], ["Petrou"])
     both = names.grammar(["Peter"], ["Miller"])  # the model says whether he is Greek
     assert '"true, ' in both and '"false, ' in both
@@ -106,8 +109,10 @@ def test_grammar_is_valid_gbnf(first, last):
 
 
 def test_answer_parsing():
-    result = names.parse_answer('{"name": "ΜΑΡΙΑ", "lastname": "ΙΔΙΩΤΗΣ", "gender": "female"}')
+    result = names.parse_answer('{"greek": true, "name": "ΜΑΡΙΑ", "lastname": "ΙΔΙΩΤΗΣ", "gender": "female"}')
     assert (result.first, result.last, result.gender, result.source) == ("ΜΑΡΙΑ", "ΙΔΙΩΤΗΣ", "female", "model")
+    assert not result.foreign
+    assert names.parse_answer('{"greek": false, "name": "JOHN", "lastname": "ADAMS", "gender": "male"}').foreign
     assert names.parse_answer('{"name": null, "lastname": "ΙΔΙΩΤΗΣ", "gender": null}').first is None
 
 
@@ -206,9 +211,9 @@ def test_download_with_a_bad_checksum_is_thrown_away(monkeypatch, model_files):
     ("Vasiliki", "Theodorou", {"name": "ΒΑΣΙΛΙΚΗ", "lastname": "ΘΕΟΔΩΡΟΥ", "gender": "female"}),
     ("Papadakis", "Manolis", {"name": "ΜΑΝΩΛΗΣ", "lastname": "ΠΑΠΑΔΑΚΗΣ", "gender": "male"}),
     ("Νίκος", "Κ.", {"name": "ΝΙΚΟΣ", "lastname": "ΙΔΙΩΤΗΣ", "gender": "male"}),
-    ("john", "adams", {"name": "ΤΖΩΗΝ", "lastname": "ΑΔΑΜΣ", "gender": "male"}),
-    ("Peter", "Miller", {"name": "ΠΕΤΕΡ", "lastname": "ΜΙΛΛΕΡ", "gender": "male"}),
-    ("Emma", "Watson", {"name": "ΕΜΜΑ", "lastname": "ΟΥΑΤΣΩΝ", "gender": "female"}),
+    ("john", "adams", {"name": "JOHN", "lastname": "ADAMS", "gender": "male"}),
+    ("Peter", "Miller", {"name": "PETER", "lastname": "MILLER", "gender": "male"}),
+    ("Emma", "Watson", {"name": "EMMA", "lastname": "WATSON", "gender": "female"}),
 ])
 def test_real_model(monkeypatch, first, last, expected):
     monkeypatch.setattr(nm, "MODEL_PATH", Path(os.environ["AUTOLISTING_NAME_MODEL"]))

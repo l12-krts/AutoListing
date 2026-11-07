@@ -180,13 +180,13 @@ names), a small local language model writes it in Greek: `"georgios ioannou"` �
 `{"name": "ΜΑΡΙΑ", "lastname": "ΙΔΙΩΤΗΣ", "gender": "female"}`. A grammar (`processing/names.py`) only lets
 it write Greek spellings of the letters it was given; common first names (`processing/greek_first_names.py`)
 are written as listed and give the gender; surnames of 3 letters or fewer, initials and abbreviations
-("Κ.", "Mich.") become ΙΔΙΩΤΗΣ. A person who is **not Greek** is written letter by letter instead
-(`names.FOREIGN_LETTERS`): `"john adams"` → `{"name": "ΤΖΩΗΝ", "lastname": "ΑΔΑΜΣ", "gender": "male"}`. The
-model says whether the person is Greek, except when the words settle it (`names.forced_origin`): a word no
-Greek name can be (ends in a consonant other than -s/-n/-r, consonant + s, -e, -ova, -escu, -ski…: "adams",
-"Smith", "Ivanova") → not Greek; Greek letters or a Greek surname ending (-ou, -opoulos, -idis, -akis…) →
-Greek. Without the model, names are only capitalised (Greeklish stays Latin), names that cannot be Greek
-are written letter by letter, and the gender comes from the first-name list.
+("Κ.", "Mich.") become ΙΔΙΩΤΗΣ. A person who is **not Greek** keeps the name in Latin capitals without
+accents: `"john adams"` → `{"name": "JOHN", "lastname": "ADAMS", "gender": "male"}`. The model says whether
+the person is Greek, except when the words settle it (`names.forced_origin`): a word no Greek name can be
+(ends in a consonant other than -s/-n/-r, consonant + s, -e, -ova, -escu, -ski…: "adams", "Smith",
+"Ivanova") → not Greek; Greek letters, a Greek surname ending (-ou, -opoulos, -idis, -akis…) or a listed
+Greek first name with no surname → Greek. Without the model, names are only capitalised (Greeklish stays
+Latin) and the gender comes from the first-name list.
 
 The CRM contact is built from this (`mapping.contact_name`): `Lastname="@ΠΑΠΑΔΟΠΟΥΛΟΣ", Firstname="ΓΙΑΝΝΗΣ"`;
 no surname → `"@ΙΔΙΩΤΗΣ"` plus the first name; no name at all (all xe.gr owners) → `"@ΙΔΙΩΤΗΣ"` and Άνευ. An

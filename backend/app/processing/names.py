@@ -5,10 +5,9 @@ Owners often type their name in Greeklish ("georgios ioannou"). A small local la
 (``app/name_model.py``) writes it in Greek, but it cannot invent a spelling: ``grammar`` only lets it write
 Greek spellings of the letters it was given, ΙΔΙΩΤΗΣ for a missing or abbreviated surname, and a common
 first name only as listed in ``greek_first_names`` (with its gender). A person who is not Greek ("john adams")
-is written letter by letter instead (``FOREIGN_LETTERS``: ΤΖΩΗΝ ΑΔΑΜΣ); the model says which it is, unless
-the words settle it (``forced_origin``). Without the model, ``rule_based`` keeps the old behaviour (capitals
-of what the ad says, so Greeklish stays Latin), still uses the first-name list and writes names that cannot
-be Greek letter by letter.
+keeps the name in Latin capitals (JOHN ADAMS); the model says which it is, unless the words settle it
+(``forced_origin``). Without the model, ``rule_based`` keeps the old behaviour (capitals of what the ad says,
+so Greeklish stays Latin) and still uses the first-name list for Greek owners.
 """
 
 from __future__ import annotations
@@ -50,12 +49,6 @@ SURNAME_PREFIXES = {"papa": "ΠΑΠΑ", "chatzi": "ΧΑΤΖΗ", "hatzi": "ΧΑΤ
 # Letter pairs that are never two separate Greek letters ("th" is Θ, never ΤΗ).
 WHOLE = {"th", "ch", "kh", "ph", "ps", "ks", "ts", "tz", "ou"}
 _LATIN_UNITS = sorted(UNITS, key=len, reverse=True)
-# A person who is not Greek is written letter by letter: "john adams" → ΤΖΩΗΝ ΑΔΑΜΣ.
-FOREIGN_LETTERS = {
-    "a": "Α", "b": "ΜΠ", "c": "Κ", "d": "Δ", "e": "Ε", "f": "Φ", "g": "Γ", "h": "Η", "i": "Ι", "j": "ΤΖ",
-    "k": "Κ", "l": "Λ", "m": "Μ", "n": "Ν", "o": "Ω", "p": "Π", "q": "Κ", "r": "Ρ", "s": "Σ", "t": "Τ",
-    "u": "ΟΥ", "v": "Β", "w": "ΟΥ", "x": "Ξ", "y": "Υ", "z": "Ζ", "-": "-",
-}
 _GREEK = re.compile(r"[Α-Ωα-ωΆ-Ώά-ώϊϋΐΰ]")
 
 
@@ -65,6 +58,7 @@ class OwnerName:
     last: str  # e.g. "ΙΩΑΝΝΟΥ", or ΙΔΙΩΤΗΣ
     gender: Optional[str]  # "male" | "female" | None
     source: str  # "model" | "rules" | "none"
+    foreign: bool = False  # not a Greek person: the name stays in Latin capitals
 
     def as_json(self) -> dict:
         return {"name": self.first, "lastname": self.last, "gender": self.gender}
@@ -199,13 +193,6 @@ def first_name_choices(word: str) -> tuple[str, ...]:
 
 # -- names of people who are not Greek -------------------------------------------------
 
-def foreign_spelling(word: str) -> str:
-    """Letter by letter, for a name that is not Greek: "john" → ΤΖΩΗΝ, "Adams" → ΑΔΑΜΣ."""
-    if is_greek(word):
-        return caps(word)
-    return "".join(FOREIGN_LETTERS.get(c, "") for c in strip_accents(word).lower())
-
-
 # Endings of foreign surnames that Greek names never have: Ivanova, Popescu, Kowalski, Shevchenko.
 FOREIGN_ENDINGS = ("ova", "eva", "escu", "ski", "sky", "ska", "enko")
 
@@ -230,14 +217,17 @@ GREEK_SURNAME_ENDINGS = ("ou", "opoulos", "opoulou", "idis", "idou", "iadis", "a
 
 
 def forced_origin(first: list[str], last: list[str]) -> Optional[bool]:
-    """True when the name is surely Greek (Greek letters, a Greek surname ending), False when it surely is
-    not (a word that cannot be Greek), None when the model has to tell."""
+    """True when the name is surely Greek (Greek letters, a Greek surname ending, a listed Greek first name
+    with no surname), False when it surely is not (a word that cannot be Greek), None when the model has to
+    tell. ``first`` / ``last`` without initials and abbreviated surnames."""
     words = first + last
     if any(map(is_greek, words)):
         return True
     if any(map(looks_foreign, words)):
         return False
     if any(strip_accents(w).lower().endswith(GREEK_SURNAME_ENDINGS) for w in last):
+        return True
+    if not last and any(map(first_name_choices, first)):  # "Anna P": nothing says she is not Greek
         return True
     return None
 
@@ -249,16 +239,16 @@ SYSTEM_PROMPT = """You turn the name of a Greek property owner, as typed in an o
 - If the last name is missing, a single letter, an initial, or clearly abbreviated (e.g. "kon", "Π."), the last name is ΙΔΙΩΤΗΣ.
 - If there is no first name, name is null.
 - gender is "male" or "female" from the first name, or null when it cannot be told.
-- greek is false when the person is not Greek (a foreign name such as "john adams"): the name is then written letter by letter (ΤΖΩΗΝ ΑΔΑΜΣ).
+- greek is false when the person is not Greek (a foreign name such as "john adams"): the name then stays in Latin capitals without accents (JOHN ADAMS).
 Reply with JSON only."""
 
 EXAMPLES = [
     ("georgios ioannou", {"greek": True, "name": "ΓΕΩΡΓΙΟΣ", "lastname": "ΙΩΑΝΝΟΥ", "gender": "male"}),
     ("maria kon", {"greek": True, "name": "ΜΑΡΙΑ", "lastname": "ΙΔΙΩΤΗΣ", "gender": "female"}),
-    ("john adams", {"greek": False, "name": "ΤΖΩΗΝ", "lastname": "ΑΔΑΜΣ", "gender": "male"}),
-    ("Giulia Bianchi", {"greek": False, "name": "ΓΙΟΥΛΙΑ", "lastname": "ΜΠΙΑΝΚΗΙ", "gender": "female"}),
+    ("john adams", {"greek": False, "name": "JOHN", "lastname": "ADAMS", "gender": "male"}),
+    ("Giulia Bianchi", {"greek": False, "name": "GIULIA", "lastname": "BIANCHI", "gender": "female"}),
     ("Spyros Kyriakidis", {"greek": True, "name": "ΣΠΥΡΟΣ", "lastname": "ΚΥΡΙΑΚΙΔΗΣ", "gender": "male"}),
-    ("Igor Petrenko", {"greek": False, "name": "ΙΓΩΡ", "lastname": "ΠΕΤΡΕΝΚΩ", "gender": "male"}),
+    ("Igor Petrenko", {"greek": False, "name": "IGOR", "lastname": "PETRENKO", "gender": "male"}),
     ("Ελένη Παπαδοπούλου", {"greek": True, "name": "ΕΛΕΝΗ", "lastname": "ΠΑΠΑΔΟΠΟΥΛΟΥ", "gender": "female"}),
 ]
 
@@ -298,11 +288,11 @@ def grammar(first: list[str], last: list[str]) -> str:
         names = []
         for k, word in enumerate(words):
             rule = f"{tag}{k}"
-            choices = first_name_choices(word) if tag.endswith("f") else ()
-            if choices:
+            choices = first_name_choices(word) if tag.endswith("f") and not foreign else ()
+            if foreign:
+                rules[rule] = _literal(caps(word))
+            elif choices:
                 rules[rule] = " | ".join(map(_literal, choices))
-            elif foreign:
-                rules[rule] = _literal(foreign_spelling(word))
             else:
                 _word_rules(word, rule, rules, surname=tag.endswith("l"))
             names.append(rule)
@@ -325,7 +315,7 @@ def grammar(first: list[str], last: list[str]) -> str:
                 f'", \\"lastname\\": " ( {lastname} )')
 
     greek = forced_origin(first, last)
-    origins = [answer(False)] * (greek is not False) + [answer(True)] * (greek is not True)
+    origins = ([answer(foreign=False)] if greek is not False else []) + ([answer(foreign=True)] if greek is not True else [])
     genders = {GENDER[c] for c in first_name_choices(first[0])} if first else set()
     gender = _literal(_literal(genders.pop())) if len(genders) == 1 else r'"\"male\"" | "\"female\"" | "null"'
     root = (f'root ::= "{{\\"greek\\": " ( {" | ".join(f"( {o} )" for o in origins)} ) '
@@ -337,17 +327,21 @@ def parse_answer(text: str) -> OwnerName:
     data = json.loads(text)
     gender = data.get("gender")
     return OwnerName(first=data.get("name") or None, last=data.get("lastname") or PRIVATE_OWNER,
-                     gender=gender if gender in ("male", "female") else None, source="model")
+                     gender=gender if gender in ("male", "female") else None, source="model",
+                     foreign=data.get("greek") is False)
 
 
 def rule_based(first: list[str], last: list[str]) -> OwnerName:
-    """Without the model: capitals of what the ad says (Greeklish stays Latin), listed first names in Greek,
-    names that cannot be Greek letter by letter."""
-    spell = foreign_spelling if forced_origin(first, last) is False else caps
+    """Without the model: capitals of what the ad says (Greeklish stays Latin), listed first names in Greek
+    unless the person is surely not Greek."""
+    first = [w for w in first if not is_initial(w)]
+    last = [w for w in last if not is_short_surname(w)]
+    foreign = forced_origin(first, last) is False
     names = []
-    for word in (w for w in first if not is_initial(w)):
-        choices = first_name_choices(word)
-        names.append(choices[0] if choices else spell(word))
-    surname = " ".join(spell(w) for w in last if not is_short_surname(w))
-    gender = GENDER.get(names[0]) if names else None
-    return OwnerName(first=" ".join(names) or None, last=surname or PRIVATE_OWNER, gender=gender, source="rules")
+    for word in first:
+        choices = () if foreign else first_name_choices(word)
+        names.append(choices[0] if choices else caps(word))
+    surname = caps(" ".join(last))
+    genders = {GENDER[c] for c in first_name_choices(first[0])} if first else set()
+    return OwnerName(first=" ".join(names) or None, last=surname or PRIVATE_OWNER,
+                     gender=genders.pop() if len(genders) == 1 else None, source="rules", foreign=foreign)

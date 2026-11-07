@@ -293,7 +293,7 @@ def entrust_remarks(listing: Listing) -> str:
         lines.append(f"{day}/{month}/{year}")
     lines.append(listing.source_url)
     if listing.description:
-        lines.append(listing.description)
+        lines.append(listing.description.replace("\n", "  "))
     return "\n".join(lines)
 
 
