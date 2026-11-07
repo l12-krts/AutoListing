@@ -49,7 +49,9 @@ def test_listing_payload_matches_crm_form(spitogatos_raw):
     assert payload["EntrustCust"]["Customerid"] == 999
     # Στοιχεία Ανάθεσης → Παρατηρήσεις: creation date, the bare ad link, then the description
     assert listing.description
-    assert payload["EntrustCust"]["Comments"] == f"27/04/2026\n{listing.source_url}\n{listing.description}"
+    flat = listing.description.replace("\n", "  ")
+    point = f"{listing.location.lat}, {listing.location.lng}"
+    assert payload["EntrustCust"]["Comments"] == f"27/04/2026\n{listing.source_url}\n{flat}\n{point}"
     assert payload["Description"] is None  # the description goes only into Παρατηρήσεις
     assert payload["ExternalUrl"] is None  # never point the public site at the source ad
     assert payload["OwnerID"] == 115 and payload["ListingCode"] == "25600"
@@ -115,14 +117,17 @@ def test_note_mentions_source_and_test_flag(xe_raw):
     assert listing.source_url in text and "6900000000" in text
 
 
-def test_entrust_remarks_are_date_link_then_description(xe_raw):
+def test_entrust_remarks_are_date_links_description_then_point(xe_raw):
     listing = normalize("xe", xe_raw[0])
     assert listing.created_at == "2026-10-09"  # "9 Οκτωβρίου 2026"
+    point = f"{listing.location.lat}, {listing.location.lng}"
     listing.description = "Πρώτη γραμμή.\nΔεύτερη γραμμή."
-    assert entrust_remarks(listing) == f"09/10/2026\n{listing.source_url}\nΠρώτη γραμμή.\nΔεύτερη γραμμή."
+    assert entrust_remarks(listing) == f"09/10/2026\n{listing.source_url}\nΠρώτη γραμμή.  Δεύτερη γραμμή.\n{point}"
+    # the same property's ad on the other site goes right after the ad's own link
+    listing.other_urls = ["https://www.spitogatos.gr/aggelia/1100000001"]
     listing.description = None
-    assert entrust_remarks(listing) == f"09/10/2026\n{listing.source_url}"
-    listing.created_at = None
+    assert entrust_remarks(listing) == f"09/10/2026\n{listing.source_url}\nhttps://www.spitogatos.gr/aggelia/1100000001\n{point}"
+    listing.other_urls, listing.created_at, listing.location.lat = [], None, None
     assert entrust_remarks(listing) == listing.source_url
 
 

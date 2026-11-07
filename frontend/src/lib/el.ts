@@ -117,6 +117,10 @@ export const EL: Record<string, string> = {
     "Κάθε ακίνητο καταχωρείται ως Ιδιωτικό-Εμπιστευτικό με τις φωτογραφίες του και ο ιδιοκτήτης αποθηκεύεται ως επαφή (οι υπάρχουσες επαφές χρησιμοποιούνται ξανά και δεν αλλάζουν ποτέ).",
   "Mark as a test run (adds “[ΔΟΚΙΜΗ]” to the internal note)":
     "Σήμανση ως δοκιμή (προσθέτει «[ΔΟΚΙΜΗ]» στην εσωτερική σημείωση)",
+  "{n} is already in the CRM: that listing gets the new price, the details it is missing, the ad's link and new photos. Nothing it has is overwritten.":
+    "{n} υπάρχει ήδη στο CRM: το ακίνητο παίρνει τη νέα τιμή, τα στοιχεία που του λείπουν, τον σύνδεσμο της αγγελίας και νέες φωτογραφίες. Τίποτα από όσα έχει δεν αντικαθίσταται.",
+  "{n} are already in the CRM: those listings get the new price, the details they are missing, the ad's link and new photos. Nothing they have is overwritten.":
+    "{n} υπάρχουν ήδη στο CRM: τα ακίνητα παίρνουν τη νέα τιμή, τα στοιχεία που τους λείπουν, τον σύνδεσμο της αγγελίας και νέες φωτογραφίες. Τίποτα από όσα έχουν δεν αντικαθίσταται.",
   Cancel: "Άκυρο",
 
   // listing card & status
@@ -125,6 +129,8 @@ export const EL: Record<string, string> = {
   "Missing data": "Λείπουν στοιχεία",
   "Adding…": "Καταχώρηση…",
   Added: "Καταχωρήθηκε",
+  Updated: "Ενημερώθηκε",
+  Update: "Ενημέρωση",
   Failed: "Απέτυχε",
   "{n} photos": "{n} φωτογραφίες",
   "Add this listing": "Προσθήκη αυτής της αγγελίας",
@@ -175,6 +181,7 @@ export const EL: Record<string, string> = {
   "Will be created as {name}": "Θα δημιουργηθεί ως {name}",
   "CRM listing": "Ακίνητο στο CRM",
   "Code {code}": "Κωδικός {code}",
+  "Will update {code}": "Θα ενημερωθεί το {code}",
   "Photos uploaded": "Φωτογραφίες που ανέβηκαν",
   "Status in CRM": "Κατάσταση στο CRM",
   "Remarks (Στοιχεία Ανάθεσης)": "Παρατηρήσεις (Στοιχεία Ανάθεσης)",
@@ -186,6 +193,9 @@ export const EL: Record<string, string> = {
   // done
   "{n} listing added to your CRM": "{n} ακίνητο καταχωρήθηκε στο CRM",
   "{n} listings added to your CRM": "{n} ακίνητα καταχωρήθηκαν στο CRM",
+  "{n} listing updated in your CRM": "{n} ακίνητο ενημερώθηκε στο CRM",
+  "{n} listings updated in your CRM": "{n} ακίνητα ενημερώθηκαν στο CRM",
+  "{added} added and {updated} updated in your CRM": "{added} καταχωρήθηκαν και {updated} ενημερώθηκαν στο CRM",
   "Nothing was added": "Δεν καταχωρήθηκε τίποτα",
   Done: "Ολοκληρώθηκε",
   "{n} could not be added. Open them to see why, or try again.":
@@ -259,8 +269,8 @@ export const EL: Record<string, string> = {
   "No job yet.": "Δεν υπάρχει εργασία ακόμα.",
   "Copy log": "Αντιγραφή καταγραφής",
   "No log lines yet.": "Δεν υπάρχουν ακόμα γραμμές καταγραφής.",
-  "Everything AutoListing created in the CRM. Deleting here removes only these records, never anything else.":
-    "Ό,τι καταχώρησε το AutoListing στο CRM. Η διαγραφή από εδώ αφαιρεί μόνο αυτές τις εγγραφές και τίποτα άλλο.",
+  "Everything AutoListing created or updated in the CRM. Deleting here removes only listings it created, never anything else.":
+    "Ό,τι καταχώρησε ή ενημέρωσε το AutoListing στο CRM. Η διαγραφή από εδώ αφαιρεί μόνο ακίνητα που καταχώρησε και τίποτα άλλο.",
   Refresh: "Ανανέωση",
   "Delete {n} from CRM": "Διαγραφή {n} από το CRM",
   "Delete from CRM": "Διαγραφή από το CRM",
@@ -275,6 +285,8 @@ export const EL: Record<string, string> = {
   submitted: "καταχωρήθηκε",
   failed: "απέτυχε",
   deleted: "διαγράφηκε",
+  updated: "ενημερώθηκε",
+  unchanged: "χωρίς αλλαγές",
   "Delete from the CRM?": "Διαγραφή από το CRM;",
   "{n} listing(s) created by AutoListing will be deleted from the CRM, together with the owner contacts AutoListing created for them. Contacts that already existed are kept.":
     "{n} ακίνητα που καταχώρησε το AutoListing θα διαγραφούν από το CRM, μαζί με τις επαφές ιδιοκτητών που δημιούργησε γι' αυτά. Οι επαφές που υπήρχαν ήδη κρατιούνται.",

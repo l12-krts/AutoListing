@@ -75,7 +75,7 @@ function LedgerView() {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-muted">
-        {t("Everything AutoListing created in the CRM. Deleting here removes only these records, never anything else.")}
+        {t("Everything AutoListing created or updated in the CRM. Deleting here removes only listings it created, never anything else.")}
       </p>
       <div className="flex items-center gap-2">
         <Button size="sm" variant="ghost" onPress={load}>
@@ -93,6 +93,7 @@ function LedgerView() {
           <div key={r.id} className="flex items-start gap-3 py-2 text-sm">
             <Checkbox
               aria-label={t("Select record {id}", { id: r.id })}
+              isDisabled={r.action === "updated"}
               isSelected={picked.has(r.id)}
               onChange={(on) => {
                 const next = new Set(picked);
@@ -120,7 +121,7 @@ function LedgerView() {
             </div>
             <div className="flex shrink-0 items-center gap-1">
               {r.test_run ? <Chip size="sm" color="warning" variant="soft">{t("test")}</Chip> : null}
-              <Chip size="sm" color={r.status === "submitted" ? "success" : r.status === "failed" ? "danger" : "default"} variant="soft">
+              <Chip size="sm" color={r.status === "submitted" || r.status === "updated" ? "success" : r.status === "failed" ? "danger" : "default"} variant="soft">
                 {t(r.status)}
               </Chip>
               {r.crm_listing_code && settings ? (

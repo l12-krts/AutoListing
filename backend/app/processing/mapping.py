@@ -286,12 +286,14 @@ def customer_payload(listing: Listing) -> dict:
 
 
 def entrust_remarks(listing: Listing) -> str:
-    """Στοιχεία Ανάθεσης → Παρατηρήσεις: the ad's creation date, the ad link, then the ad's description."""
+    """Στοιχεία Ανάθεσης → Παρατηρήσεις: the ad's creation date, the ad link (and the same property's
+    ad on the other site), then the ad's description and its map point."""
     lines = []
     if listing.created_at:
         year, month, day = listing.created_at.split("-")
         lines.append(f"{day}/{month}/{year}")
     lines.append(listing.source_url)
+    lines += listing.other_urls
     if listing.description:
         lines.append(listing.description.replace("\n", "  "))
     if listing.location.lat and listing.location.lng:
@@ -305,6 +307,7 @@ def note_text(listing: Listing, test_run: bool = False) -> str:
     lines = [
         ("[ΔΟΚΙΜΗ AutoListing] " if test_run else "") + f"Αυτόματη καταχώρηση από {SOURCE_LABELS[listing.source]} (ιδιώτης).",
         f"Αγγελία: {listing.source_url}",
+        *(f"Και στο: {url}" for url in listing.other_urls),
     ]
     contact = ", ".join(x for x in [owner.name, owner.phone, owner.email] if x)
     if contact:

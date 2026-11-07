@@ -36,6 +36,9 @@ from .processing.links import AdLink, parse_links
 from .processing.mapping import contact_name, customer_payload, listing_payload, note_text
 from .processing.names import has_latin
 from .processing.normalize import MISSING_SIZE, normalize
+from .processing.photos import crm_photo_url, is_known, photo_hash
+from .processing.update import plan_update, unexpected_changes
+from .processing.vocab import CRM_STATUS_DELETED
 from .scrapers import SCRAPERS
 
 log = logging.getLogger("autolisting.pipeline")
@@ -100,6 +103,8 @@ class Job:
         self.thread: Optional[threading.Thread] = None
         self.summary: dict = {}
         self.test_run = False
+        # Set when an update changed more than planned: no more CRM listings are updated in this run.
+        self.updates_stopped = False
         # Something the user has to do now (e.g. answer a site's reCAPTCHA): {"site", "title", "message"}.
         self.attention: Optional[dict] = None
 
@@ -509,7 +514,7 @@ def run_manual(job: Job, links: list[AdLink], rejected: list[str], ledger: Ledge
 
         # Entry
         job.step("entry", "running", L("Creating listings…", "Καταχώρηση ακινήτων…"), 0, len(targets))
-        created, _ = _create_listings(job, crm, ledger, targets, settings, check_ledger=False)
+        created, _, _ = _create_listings(job, crm, ledger, targets, settings, check_ledger=False)
     finally:
         crm.close()
     job.summary = {
@@ -632,47 +637,86 @@ def run_submit(job: Job, uids: list[str], ledger: Ledger) -> None:
     job.step("entry", "running", L("Signing in to the CRM…", "Σύνδεση στο CRM…"), 0, len(targets))
     crm = make_crm(settings)
     crm.login()
-    created, failed = _create_listings(job, crm, ledger, targets, settings)
+    created, updated, failed = _create_listings(job, crm, ledger, targets, settings)
     crm.close()
-    job.summary = {**job.summary, "created": created, "failed": failed, "dry_run": settings.dry_run}
+    job.summary = {**job.summary, "created": created, "updated": updated, "failed": failed, "dry_run": settings.dry_run}
     job.set_state("done")
 
 
 def _create_listings(job: Job, crm: CRMClient, ledger: Ledger, targets: list[Listing], settings: Settings,
-                     check_ledger: bool = True) -> tuple[int, int]:
-    """The "entry" step: create each listing in the CRM. Returns (created, failed)."""
-    created = failed = 0
+                     check_ledger: bool = True) -> tuple[int, int, int]:
+    """The "entry" step: create each listing in the CRM, or update the CRM listing of the same
+    property (``crm.existing_listing_id``). Returns (created, updated, failed)."""
+    created = updated = failed = 0
+    contacts: dict[str, int] = {}  # owner phone / e-mail → the contact created for them in this run
     for i, listing in enumerate(targets, 1):
         if job.cancel.is_set():
             raise CancelledError()
-        job.step("entry", "running", L(f"Adding {listing.summary()}", f"Καταχώρηση: {listing.summary()}"),
+        code = listing.crm.existing_listing_code
+        job.step("entry", "running",
+                 L(f"Updating {code} from {listing.summary()}", f"Ενημέρωση του {code}: {listing.summary()}") if code
+                 else L(f"Adding {listing.summary()}", f"Καταχώρηση: {listing.summary()}"),
                  i - 1, len(targets))
         listing.status = "submitting"
         listing.status_reason = ""
         job.listing_event(listing)
         try:
-            submit_listing(job, crm, ledger, listing, settings, test_run=job.test_run, check_ledger=check_ledger)
-            created += 1 if listing.status == "submitted" else 0
+            if listing.crm.existing_listing_id:
+                update_listing(job, crm, ledger, listing, settings, test_run=job.test_run)
+            else:
+                submit_listing(job, crm, ledger, listing, settings, test_run=job.test_run, check_ledger=check_ledger,
+                               contacts=contacts)
+            created += listing.status == "submitted"
+            updated += listing.status == "updated"
         except CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
-            err = wrap_exception(exc, "creating a listing in the CRM")
+            err = wrap_exception(exc, "updating a listing in the CRM" if code else "creating a listing in the CRM")
             listing.status = "failed"
             listing.status_reason = err.message
             failed += 1
             job.warn(err)
-            log.error("Failed to add %s: %s", listing.uid, en(err.message))
+            log.error("Failed to %s %s: %s", "update" if code else "add", listing.uid, en(err.message))
         job.listing_event(listing)
 
-    job.step("entry", "done" if not failed else "warning",
-             L(f"{created} added" + (f", {failed} failed" if failed else ""),
-               f"{created} καταχωρήθηκ{'ε' if created == 1 else 'αν'}" + (f", {failed} απέτυχ{'ε' if failed == 1 else 'αν'}" if failed else "")),
+    parts_en = [f"{created} added"] + ([f"{updated} updated"] if updated else []) + ([f"{failed} failed"] if failed else [])
+    parts_el = ([f"{created} καταχωρήθηκ{'ε' if created == 1 else 'αν'}"]
+                + ([f"{updated} ενημερώθηκ{'ε' if updated == 1 else 'αν'}"] if updated else [])
+                + ([f"{failed} απέτυχ{'ε' if failed == 1 else 'αν'}"] if failed else []))
+    job.step("entry", "done" if not failed else "warning", L(", ".join(parts_en), ", ".join(parts_el)),
              len(targets), len(targets))
-    return created, failed
+    return created, updated, failed
+
+
+def _owner_contact(crm: CRMClient, listing: Listing, contacts: dict[str, int]) -> tuple[Optional[int], bool]:
+    """The owner's CRM contact: the existing one, the one made for their earlier listing in this run, one
+    that appeared since the search, or a new one. Returns (contact id, created by AutoListing)."""
+    if listing.crm.existing_customer_id:
+        return listing.crm.existing_customer_id, False
+    key = listing.owner.phone or listing.owner.email
+    if not key:
+        return None, False
+    if key in contacts:  # the same owner's other listing in this run: one contact for all of them
+        return contacts[key], True
+    try:
+        found = crm.find_customers(key)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Contact lookup failed before creating one: %s", exc)
+        found = []
+    if found:
+        customer = found[0]
+        listing.crm.existing_customer_id = int(customer["Customerid"])
+        listing.crm.existing_customer_name = " ".join(
+            x for x in [customer.get("Lastname"), customer.get("Firstname")] if x) or None
+        return listing.crm.existing_customer_id, False
+    customer_id = crm.create_customer(customer_payload(listing))
+    contacts[key] = customer_id
+    log.info("Created owner contact %s", customer_id)
+    return customer_id, True
 
 
 def submit_listing(job: Job, crm: CRMClient, ledger: Ledger, listing: Listing, settings: Settings,
-                   test_run: bool = False, check_ledger: bool = True) -> None:
+                   test_run: bool = False, check_ledger: bool = True, contacts: Optional[dict[str, int]] = None) -> None:
     """Create one listing (and its owner contact) in the CRM. ``check_ledger=False`` (manual
     upload) creates it even when the same ad was added before."""
     if listing.crm.region_id is None or not listing.size_sqm:
@@ -697,18 +741,12 @@ def submit_listing(job: Job, crm: CRMClient, ledger: Ledger, listing: Listing, s
                        summary=listing.summary(), owner=listing.owner.name or listing.owner.phone or "",
                        job_id=job.id, test_run=test_run)
     try:
-        # 1) owner contact: reuse an existing one, never modify it
-        customer_id = listing.crm.existing_customer_id
-        if customer_id:
-            listing.crm.customer_created = False
-        elif listing.owner.phone or listing.owner.email:
-            customer_id = crm.create_customer(customer_payload(listing))
-            listing.crm.customer_created = True
-            ledger.update(row, crm_customer_id=customer_id, customer_created=1)
-            log.info("Created owner contact %s", customer_id)
+        # 1) owner contact: reuse an existing one (never modify it), one contact per owner
+        customer_id, created_contact = _owner_contact(crm, listing, contacts if contacts is not None else {})
         listing.crm.customer_id = customer_id
-        if customer_id and not listing.crm.customer_created:
-            ledger.update(row, crm_customer_id=customer_id, customer_created=0)
+        listing.crm.customer_created = created_contact
+        if customer_id:
+            ledger.update(row, crm_customer_id=customer_id, customer_created=int(created_contact))
 
         # 2) the listing itself
         code = crm.next_listing_code()
@@ -727,20 +765,8 @@ def submit_listing(job: Job, crm: CRMClient, ledger: Ledger, listing: Listing, s
         except Exception as exc:  # noqa: BLE001
             log.warning("Could not add the note: %s", exc)
 
-        # 4) photos
-        uploaded = 0
-        for url in listing.images[: settings.max_photos]:
-            if job.cancel.is_set():
-                break
-            try:
-                content, name = _download(url)
-                crm.upload_photo(listing.crm.listing_id, content, name)
-                uploaded += 1
-                job.step("entry", "running", L(f"Uploading photos for {listing.crm.listing_code} ({uploaded})",
-                                               f"Ανέβασμα φωτογραφιών για το {listing.crm.listing_code} ({uploaded})"))
-            except Exception as exc:  # noqa: BLE001
-                log.warning("Photo %s skipped: %s", url, exc)
-            time.sleep(0.2)
+        # 4) photos (a picture the ad shows twice, or that its twin on the other site also has, only once)
+        uploaded = _upload_photos(job, crm, listing, settings.max_photos, known=[])
         listing.crm.photos_uploaded = uploaded
         ledger.update(row, photos=uploaded, status="submitted")
         listing.status = "submitted"
@@ -750,10 +776,149 @@ def submit_listing(job: Job, crm: CRMClient, ledger: Ledger, listing: Listing, s
         raise
 
 
+def _upload_photos(job: Job, crm: CRMClient, listing: Listing, limit: int, known: list[int], strict: bool = False) -> int:
+    """Upload the ad's photos to ``listing.crm.listing_id`` until ``limit`` were added, skipping a photo
+    that is the same picture as one in ``known`` (perceptual hashes, extended as photos are added).
+    ``strict``: the listing already has photos, so a photo that cannot be compared is skipped too."""
+    uploaded = 0
+    for url in listing.images:
+        if uploaded >= limit or job.cancel.is_set():
+            break
+        try:
+            content, name = _download(url)
+            digest = photo_hash(content)
+            if digest is None and strict:
+                log.info("Photo %s cannot be compared with the listing's photos, skipped", url)
+                continue
+            if is_known(digest, known):
+                log.info("Photo %s is already on listing %s", url, listing.crm.listing_code)
+                continue
+            crm.upload_photo(listing.crm.listing_id, content, name)
+            uploaded += 1
+            if digest is not None:
+                known.append(digest)
+            job.step("entry", "running", L(f"Uploading photos for {listing.crm.listing_code} ({uploaded})",
+                                           f"Ανέβασμα φωτογραφιών για το {listing.crm.listing_code} ({uploaded})"))
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Photo %s skipped: %s", url, exc)
+        time.sleep(0.2)
+    return uploaded
+
+
+def _crm_photo_hashes(crm: CRMClient, listing_id: int) -> Optional[list[int]]:
+    """Perceptual hashes of the photos a CRM listing has, or None when they cannot all be read (then
+    new photos cannot be told apart from the ones it has, and none are added)."""
+    try:
+        items = crm.listing_photos(listing_id)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Could not read the photos of listing %s: %s", listing_id, exc)
+        return None
+    hashes = []
+    for item in items or []:
+        url = crm_photo_url(item, crm.base_url)
+        if not url:
+            log.warning("Listing %s: no address in this photo record, keys %s", listing_id,
+                        sorted(item) if isinstance(item, dict) else type(item).__name__)
+            return None
+        try:
+            digest = photo_hash(crm.download(url))
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Could not download photo %s: %s", url, exc)
+            return None
+        if digest is None:
+            log.warning("Photo %s is not an image that can be compared", url)
+            return None
+        hashes.append(digest)
+    return hashes
+
+
+def update_listing(job: Job, crm: CRMClient, ledger: Ledger, listing: Listing, settings: Settings,
+                   test_run: bool = False) -> None:
+    """Update the CRM listing of the same property (``listing.crm.existing_listing_id``) from this newer
+    ad: price, empty fields, missing tags, the ad's link in the remarks, new photos and a history note
+    (see ``processing/update.py``). The listing is read back to check nothing else changed."""
+    code, listing_id = str(listing.crm.existing_listing_code or ""), listing.crm.existing_listing_id
+    if job.updates_stopped:
+        raise AppError("UPDATES_STOPPED", L("Not updated", "Δεν ενημερώθηκε"),
+                       L("Updates were stopped in this run: an earlier update changed more than planned.",
+                         "Οι ενημερώσεις σταμάτησαν σε αυτή την εκτέλεση: μια προηγούμενη ενημέρωση άλλαξε περισσότερα από όσα έπρεπε."))
+    before = crm.get_listing(code)
+    if _as_int(before.get("ID")) != listing_id or _as_int(before.get("Statusid")) == CRM_STATUS_DELETED:
+        raise AppError("UPDATE_TARGET_GONE", L("Not updated", "Δεν ενημερώθηκε"),
+                       L(f"CRM listing {code} is no longer there.", f"Το ακίνητο {code} δεν υπάρχει πια στο CRM."),
+                       details=f"expected id {listing_id}, CRM has {before.get('ID')} / status {before.get('Statusid')}")
+    plan = plan_update(before, listing)
+    listing.raw["crm_update_payload"] = plan.payload
+    if settings.dry_run:
+        listing.status = "skipped"
+        listing.status_reason = L("Dry run: nothing was sent to the CRM.", "Δοκιμαστική εκτέλεση: δεν στάλθηκε τίποτα στο CRM.")
+        return
+
+    row = ledger.start(uid=listing.uid, source=listing.source, source_url=listing.source_url,
+                       summary=listing.summary(), owner=listing.owner.name or listing.owner.phone or "",
+                       job_id=job.id, test_run=test_run, action="updated")
+    listing.crm.listing_id, listing.crm.listing_code, listing.crm.url = listing_id, code, crm.listing_url(code)
+    try:
+        # 1) price, empty fields, missing tags, remarks; then check that nothing else changed
+        if plan.payload:
+            crm.update_listing(plan.payload)
+            log.info("Updated listing %s: %s", code, en(plan.summary()))
+            problems = unexpected_changes(before, crm.get_listing(code), plan)
+            if problems:
+                job.updates_stopped = True
+                log.error("Updating %s changed more than planned: %s", code, "; ".join(problems))
+                job.warn(AppError(
+                    "UPDATE_CHANGED_MORE", L("Check an updated listing", "Ελέγξτε ένα ενημερωμένο ακίνητο"),
+                    L(f"Updating {code} changed more than planned, so no more listings are updated in this run.",
+                      f"Η ενημέρωση του {code} άλλαξε περισσότερα από όσα έπρεπε, οπότε δεν ενημερώνονται άλλα ακίνητα σε αυτή την εκτέλεση."),
+                    L("Open it in the CRM and check it. The details list each change with the value before the update.",
+                      "Ανοίξτε το στο CRM και ελέγξτε το. Οι λεπτομέρειες δείχνουν κάθε αλλαγή με την τιμή πριν την ενημέρωση."),
+                    details="\n".join(problems)))
+
+        # 2) photos it does not have yet
+        uploaded = 0
+        known = _crm_photo_hashes(crm, listing_id)
+        if known is not None:
+            uploaded = _upload_photos(job, crm, listing, max(0, settings.max_photos - len(known)), known, strict=bool(known))
+        listing.crm.photos_uploaded = uploaded
+
+        if not plan.payload and not uploaded and not plan.note_links:
+            ledger.update(row, crm_listing_id=listing_id, crm_listing_code=code, status="unchanged")
+            listing.status = "duplicate"
+            listing.status_reason = L(f"Already in the CRM (code {code}), with nothing new.",
+                                      f"Υπάρχει ήδη στο CRM (κωδικός {code}), χωρίς κάτι νέο.")
+            return
+
+        # 3) a history note saying what changed
+        try:
+            crm.add_listing_note(listing_id, plan.note(listing, uploaded, test_run))
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Could not add the note: %s", exc)
+        ledger.update(row, crm_listing_id=listing_id, crm_listing_code=code, photos=uploaded, status="updated")
+        listing.status = "updated"
+        details = [plan.summary()] if plan.summary()["en"] else []
+        if uploaded:
+            details.append(L(f"{uploaded} new photo{'s' if uploaded != 1 else ''}",
+                             f"{uploaded} νέ{'α φωτογραφία' if uploaded == 1 else 'ες φωτογραφίες'}"))
+        head = L(f"Updated {code}", f"Ενημερώθηκε το {code}")
+        listing.status_reason = join([head, join(details, ", ")], ": ") if details else head
+    except Exception as exc:
+        ledger.update(row, status="failed", error=str(exc)[:500])
+        raise
+
+
+def _as_int(value) -> Optional[int]:
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return None
+
+
 # --- clean-up of records we created ------------------------------------------------------
 
 def delete_created(row_ids: list[int], ledger: Ledger = default_ledger) -> list[dict]:
-    """Delete CRM listings/contacts that AutoListing created (ledger rows only)."""
+    """Delete CRM listings/contacts that AutoListing created (ledger rows only). A row that records an
+    update of a listing AutoListing did not create is never deleted from the CRM."""
     settings = settings_store.get()
     crm = make_crm(settings)
     crm.login()
@@ -764,6 +929,11 @@ def delete_created(row_ids: list[int], ledger: Ledger = default_ledger) -> list[
             if not row or row.get("deleted_at"):
                 results.append({"id": row_id, "ok": False,
                                 "message": L("Not found in the local record.", "Δεν βρέθηκε στο τοπικό αρχείο.")})
+                continue
+            if (row.get("action") or "created") != "created":
+                results.append({"id": row_id, "ok": False,
+                                "message": L("AutoListing only updated this listing, so it is not deleted.",
+                                             "Το AutoListing μόνο ενημέρωσε αυτό το ακίνητο, οπότε δεν διαγράφεται.")})
                 continue
             messages = []
             ok = True
@@ -782,6 +952,7 @@ def delete_created(row_ids: list[int], ledger: Ledger = default_ledger) -> list[
                     else:
                         crm.delete_listing(int(row["crm_listing_id"]), code)
                         messages.append(L(f"listing {code} deleted", f"το ακίνητο {code} διαγράφηκε"))
+                    ledger.mark_listing_deleted(int(row["crm_listing_id"]))  # and the rows of its updates
                 if row.get("crm_customer_id") and row.get("customer_created"):
                     customer_id = int(row["crm_customer_id"])
                     others = [

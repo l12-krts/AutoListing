@@ -158,7 +158,8 @@ from an ad.
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `images` | string[] | Full-size photo URLs, de-duplicated, in the site's order. Placeholders are skipped. The CRM gets the first *N* (the *Photos per listing* setting, 20 by default). |
+| `images` | string[] | Full-size photo URLs, de-duplicated, in the site's order. Placeholders are skipped. The CRM gets up to *N* (the *Photos per listing* setting, 20 by default); a picture that is already on the listing (same perceptual hash, `processing/photos.py`) is not uploaded again. |
+| `other_urls` | string[] | The same property's ads on the other site, merged into this one (`enrich.merge_into`): their links go into the remarks after `source_url`, their extra details fill this ad's gaps and their photos are added. |
 
 ### Owner: `owner`
 
@@ -231,10 +232,11 @@ These are set while the listing moves through the pipeline, not by the scrapers.
 | Value | Meaning |
 | --- | --- |
 | `found` | Read and ready to add. |
-| `duplicate` | Already in the CRM (same owner and a similar property, or created by the app before), or the same property as another site's ad that has more details. |
+| `duplicate` | Already in the CRM with nothing new (see "Updates" below), or the same property as another site's ad that has more details (merged into it). |
 | `invalid` | Cannot be added: the area has no CRM location, or the size is missing. |
 | `submitting` | Being created right now. |
 | `submitted` | Created in the CRM. `crm.listing_code` is set. |
+| `updated` | The same property was already in the CRM: that listing was updated (`crm.listing_code` is it). |
 | `failed` | The CRM refused it or the upload failed. `status_reason` says why. |
 | `skipped` | Prepared but not sent (dry run). |
 
@@ -245,6 +247,7 @@ These are set while the listing moves through the pipeline, not by the scrapers.
 | `location_id`, `location_label`, `region_id`, `county_id`, `city_id`, `district_id` | The matched CRM location. |
 | `existing_customer_id`, `existing_customer_name` | The owner contact that already exists (found by phone), if any. It is linked, not changed. |
 | `new_contact_name` | The name a new contact will get, e.g. `"@ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ"`. |
+| `existing_listing_id`, `existing_listing_code` | The same property is already in the CRM with something new in this ad: adding it updates that listing instead of creating one. |
 | `listing_id`, `listing_code`, `url` | The created CRM listing. |
 | `customer_id`, `customer_created` | The contact used and whether the app created it. |
 | `photos_uploaded` | How many photos were uploaded. |
@@ -301,13 +304,26 @@ To add another one, add its name (a key of `vocab.FEATURE_TAGS`) to `NEVER` and 
 | `property_type`, `transaction` | `ItemTypeID`, `ListingTypeID` |
 | `crm.*_id` | `RegionID`, `CountyID`, `CityID`, `DistrictID` |
 | `location` | `Street_EL`, `Streetno`, `Zipcode`, the exact point (only if `exact`) and the public 200 m circle |
-| `created_at` + `source_url` + `description` | `EntrustCust.Comments`: `DD/MM/YYYY`, then the bare URL, then the description (omitted when the ad has none) |
+| `created_at` + `source_url` + `other_urls` + `description` + `location` | `EntrustCust.Comments`: `DD/MM/YYYY`, the bare URL, the other site's URLs, the description (line breaks as double spaces; omitted when the ad has none), then `lat, lng` |
 | `owner` | A new contact, or the existing one found by phone, linked through `EntrustCust` |
 | `images` | Uploaded one by one after the listing exists |
 | `source_url`, `owner`, `location.address`, `published_at` | The internal note on the listing's history |
 
-Hard rules that the format relies on (see `CLAUDE.md`): the app only ever **creates** records, never calls a
-portal-sync method, and leaves `ExternalUrl` empty.
+### Updates: the same property again
+
+"The same property" ignores the price: same sale/rent, same `property_type`, size within 3 m², the same
+floor when both give one and the same area (`enrich.same_property` between two ads, `enrich.same_as_crm`
+against a CRM listing). A CRM listing of the same property is found through the ledger (the same ad added
+before) or the owner's contact (any listing, also one entered by hand). `processing/update.py` then plans the
+update: the new `CurrentPrice`, fields still empty in the CRM (street, number, postcode, map points), tags the
+listing does not have (from the ad itself, never from `raw.office_defaults`), the new links appended to
+`EntrustCust.Comments`, and photos it does not have yet. Nothing the CRM already has is overwritten; status,
+owner, title and description stay. The payload is the CRM's own `ListingDetailsFull` record with only those
+keys changed, the listing is read back, and anything else that changed stops further updates in the run. A
+history note says what changed. With nothing new the ad is `duplicate`.
+
+Hard rules that the format relies on (see `CLAUDE.md`): the app creates records and updates listings only as
+described above, never calls a portal-sync method, and leaves `ExternalUrl` empty.
 
 ## Example
 
