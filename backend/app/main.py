@@ -23,6 +23,7 @@ from .ledger import ledger
 from .models import Owner, SearchCriteria
 from .name_model import name_model, runtime_ready
 from .pipeline import LOG_BUFFER, delete_created, manager
+from .processing.links import parse_links
 from .processing.vocab import FEATURE_LABELS, PROPERTY_TYPES, SEARCHABLE_TYPES
 
 log = logging.getLogger("autolisting.api")
@@ -212,6 +213,29 @@ def get_listing(job_id: str, uid: str):
 def submit_job(job_id: str, body: SubmitRequest):
     job = _job_or_404(job_id)
     manager.start_submit(job, body.uids, test_run=body.test_run)
+    return job.snapshot()
+
+
+# --- manual upload: pasted ad links, created in the CRM straight away -----------------------
+
+class ManualLinks(BaseModel):
+    text: str
+
+
+class ManualRequest(ManualLinks):
+    test_run: bool = False
+
+
+@app.post("/api/manual/links")
+def manual_links(body: ManualLinks):
+    """Which ads the pasted text links to (shown before uploading)."""
+    links, rejected = parse_links(body.text)
+    return {"links": [{"source": l.source, "id": l.id, "url": l.url} for l in links], "rejected": rejected}
+
+
+@app.post("/api/manual")
+def start_manual(body: ManualRequest):
+    job = manager.start_manual(body.text, test_run=body.test_run)
     return job.snapshot()
 
 

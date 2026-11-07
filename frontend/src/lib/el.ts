@@ -16,6 +16,18 @@ export const EL: Record<string, string> = {
   "Dark mode": "Σκούρο θέμα",
   Settings: "Ρυθμίσεις",
   Details: "Λεπτομέρειες",
+  "Manual upload": "Χειροκίνητη καταχώρηση",
+
+  // manual upload
+  "Paste links to xe.gr or spitogatos.gr ads. Each ad is read and added to your CRM straight away, without duplicate checks or a review step.":
+    "Επικολλήστε συνδέσμους αγγελιών από το xe.gr ή το spitogatos.gr. Κάθε αγγελία διαβάζεται και καταχωρείται αμέσως στο CRM, χωρίς έλεγχο διπλοεγγραφών και χωρίς βήμα ελέγχου.",
+  "Ad links": "Σύνδεσμοι αγγελιών",
+  "One link per line. Every ad is added, even one that was added before. An owner who is already a contact (same phone) is linked, never changed.":
+    "Ένας σύνδεσμος ανά γραμμή. Καταχωρείται κάθε αγγελία, ακόμα κι αν έχει ήδη καταχωρηθεί. Ιδιοκτήτης που υπάρχει ήδη ως επαφή (ίδιο τηλέφωνο) συνδέεται με το ακίνητο χωρίς να αλλάξει.",
+  "{n} link is not an xe.gr or spitogatos.gr ad": "{n} σύνδεσμος δεν είναι αγγελία του xe.gr ή του spitogatos.gr",
+  "{n} links are not xe.gr or spitogatos.gr ads": "{n} σύνδεσμοι δεν είναι αγγελίες του xe.gr ή του spitogatos.gr",
+  "Skipped when uploading:": "Παραλείπονται κατά την καταχώρηση:",
+  Back: "Πίσω",
 
   // search form
   "Search private listings": "Αναζήτηση ιδιωτικών αγγελιών",
@@ -71,6 +83,10 @@ export const EL: Record<string, string> = {
   "{n} private listing": "{n} ιδιωτική αγγελία",
   "{n} private listings": "{n} ιδιωτικές αγγελίες",
   "Not filtered from CRM.": "Χωρίς φιλτράρισμα από το CRM.",
+  "Adding your links to the CRM": "Καταχώρηση των συνδέσμων στο CRM",
+  "{n} ad": "{n} αγγελία",
+  "{n} ads": "{n} αγγελίες",
+  "Added straight to your CRM, without duplicate checks.": "Καταχωρούνται απευθείας στο CRM, χωρίς έλεγχο διπλοεγγραφών.",
 
   // review
   "No private listings found": "Δεν βρέθηκαν ιδιωτικές αγγελίες",
@@ -176,6 +192,7 @@ export const EL: Record<string, string> = {
   Open: "Άνοιγμα",
   "Review the remaining {n}": "Δείτε τις υπόλοιπες {n}",
   "Back to the list": "Πίσω στη λίστα",
+  "Upload more links": "Καταχώρηση κι άλλων συνδέσμων",
 
   // errors
   "Something went wrong": "Κάτι πήγε στραβά",

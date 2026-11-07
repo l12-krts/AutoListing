@@ -2,7 +2,7 @@ import { Alert, Button, Card } from "@heroui/react";
 import { ImageOff, Square } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
-import { elapsed, formatPrice } from "../lib/format";
+import { elapsed, formatPrice, isUnreadAd } from "../lib/format";
 import { useT } from "../lib/i18n";
 import type { Attention, Listing, Step } from "../lib/types";
 import { StepList } from "./StepList";
@@ -21,7 +21,9 @@ interface Props {
 }
 
 function MiniListing({ listing }: { listing: Listing }) {
+  const { tx } = useT();
   const photo = listing.images[0];
+  const unread = isUnreadAd(listing);
   return (
     <motion.div
       layout
@@ -40,14 +42,16 @@ function MiniListing({ listing }: { listing: Listing }) {
       </div>
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">
-          {listing.property_type_label}
+          {unread ? listing.source_url : listing.property_type_label}
           {listing.size_sqm ? `, ${listing.size_sqm} m²` : ""}
         </div>
-        <div className="truncate text-xs text-muted">
-          {[listing.location.area, listing.location.subarea].filter(Boolean).join(" · ")} · {listing.source_label}
+        <div className={`truncate text-xs ${unread ? "text-danger" : "text-muted"}`}>
+          {unread
+            ? tx(listing.status_reason)
+            : `${[listing.location.area, listing.location.subarea].filter(Boolean).join(" · ")} · ${listing.source_label}`}
         </div>
       </div>
-      <div className="shrink-0 text-sm font-semibold">{formatPrice(listing.price)}</div>
+      {unread ? null : <div className="shrink-0 text-sm font-semibold">{formatPrice(listing.price)}</div>}
     </motion.div>
   );
 }

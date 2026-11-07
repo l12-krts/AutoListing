@@ -111,6 +111,21 @@ class DuplicateChecker:
                 self._customers[phone] = []
         return self._customers[phone]
 
+    def link_owner(self, listing: Listing) -> list[dict]:
+        """Finds the owner's contact by phone, so it is linked to the listing (never modified)
+        instead of being created twice. Returns every contact with that phone."""
+        phone = listing.owner.phone
+        if not phone:
+            return []
+        customers = self.customers_for(phone)
+        if customers:
+            customer = customers[0]
+            listing.crm.existing_customer_id = customer.get("Customerid")
+            listing.crm.existing_customer_name = " ".join(
+                x for x in [customer.get("Lastname"), customer.get("Firstname")] if x
+            ) or None
+        return customers
+
     def check(self, listing: Listing) -> None:
         """Sets listing.status = "duplicate" (with a reason) when it should not be added again."""
         done = self.ledger.active_submission(listing.uid)
@@ -123,17 +138,7 @@ class DuplicateChecker:
             listing.status_reason = L(f"Already added to the CRM (code {code}).",
                                       f"Έχει ήδη καταχωρηθεί στο CRM (κωδικός {code}).")
             return
-        phone = listing.owner.phone
-        if not phone:
-            return
-        customers = self.customers_for(phone)
-        if not customers:
-            return
-        customer = customers[0]
-        listing.crm.existing_customer_id = customer.get("Customerid")
-        listing.crm.existing_customer_name = " ".join(
-            x for x in [customer.get("Lastname"), customer.get("Firstname")] if x
-        ) or None
+        customers = self.link_owner(listing)
         for cust in customers[:3]:
             try:
                 existing = self.crm.customer_listings(int(cust["Customerid"]))

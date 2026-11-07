@@ -1,5 +1,5 @@
 import { Button, Card, Chip, Toast, toast, Tooltip } from "@heroui/react";
-import { Code2, KeyRound, Languages, Moon, Settings as SettingsIcon, Sun } from "lucide-react";
+import { Code2, KeyRound, Languages, Link2, Moon, Settings as SettingsIcon, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp } from "./components/AppContext";
@@ -7,6 +7,7 @@ import { DevPanel } from "./components/DevPanel";
 import { DoneView } from "./components/DoneView";
 import { ErrorDialog } from "./components/ErrorDialog";
 import { ListingDetails } from "./components/ListingDetails";
+import { ManualUpload } from "./components/ManualUpload";
 import { ReviewView } from "./components/ReviewView";
 import { RunView } from "./components/RunView";
 import { SearchForm } from "./components/SearchForm";
@@ -43,7 +44,7 @@ function useTheme() {
 
 export default function App() {
   const { devMode, settings, setSettingsOpen, showError, setDevPanelOpen } = useApp();
-  const { t, tx, lang, setLang } = useT();
+  const { t, tx, tn, lang, setLang } = useT();
   const [dark, setDark] = useTheme();
   const [jobId, setJobId] = useState<string | null>(() => {
     try {
@@ -58,6 +59,11 @@ export default function App() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [details, setDetails] = useState<Listing | null>(null);
   const [showList, setShowList] = useState(false);
+  // "manual": the manual upload form (paste ad links) instead of the search form.
+  const [mode, setMode] = useState<"search" | "manual">("search");
+  const [manualText, setManualText] = useState("");
+  // The search to go back to when leaving the manual upload form.
+  const [returnJobId, setReturnJobId] = useState<string | null>(null);
 
   const onWarning = useCallback(
     (w: AppErrorInfo) => {
@@ -80,14 +86,23 @@ export default function App() {
     }
   }, [jobId]);
 
+  const manualJob = job.snapshot?.kind === "manual";
+
   // When a search finishes, pre-select every listing that is ready.
   useEffect(() => {
     if (job.state === "review") {
       setSelected(new Set(job.listings.filter((l) => l.status === "found" && l.selected).map((l) => l.uid)));
     }
     if (job.state === "done") setShowList(false);
+    // These links are uploaded now: pasting them again would add them twice.
+    if (job.state === "done" && manualJob) setManualText("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job.state]);
+
+  // A job restored after a restart shows the form it came from.
+  useEffect(() => {
+    if (job.snapshot) setMode(job.snapshot.kind === "manual" ? "manual" : "search");
+  }, [job.snapshot?.kind]);
 
   // Keep the details dialog in sync with live updates.
   const liveDetails = useMemo(
@@ -135,11 +150,48 @@ export default function App() {
     setJobId(null);
     setSelected(new Set());
     setShowList(false);
+    setMode("search");
+    setReturnJobId(null);
+  };
+
+  const openManual = () => {
+    // Keep the search's results to come back to (a finished manual upload is not kept).
+    if (jobId && !manualJob) setReturnJobId(jobId);
+    setJobId(null);
+    setShowList(false);
+    setMode("manual");
+  };
+
+  const leaveManual = () => {
+    setMode("search");
+    setShowList(false);
+    setJobId(returnJobId);
+    setReturnJobId(null);
+  };
+
+  const startManual = async (text: string, testRun: boolean) => {
+    setStarting(true);
+    try {
+      const snap = await api.startManual(text, testRun);
+      setJobId(snap.id);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setStarting(false);
+    }
   };
 
   const needsSetup = settings && (!settings.crm_username || !settings.crm_password_set);
   const state = job.state;
+  const busy = state === "running" || state === "submitting";
   const hasListings = job.listings.length > 0;
+  const formKey = mode === "manual" ? "manual" : "search";
+  const form =
+    mode === "manual" ? (
+      <ManualUpload text={manualText} onTextChange={setManualText} onStart={startManual} onBack={leaveManual} busy={starting} />
+    ) : (
+      <SearchForm onStart={start} busy={starting} />
+    );
 
   let view: React.ReactNode;
   let key: string;
@@ -160,8 +212,23 @@ export default function App() {
       </Card>
     );
   } else if (!jobId || (!job.snapshot && !state)) {
-    key = "search";
-    view = <SearchForm onStart={start} busy={starting} />;
+    key = formKey;
+    view = form;
+  } else if (state === "running" && manualJob) {
+    key = "running";
+    view = (
+      <RunView
+        title={t("Adding your links to the CRM")}
+        feedLabel={(n) => tn(n, "{n} ad", "{n} ads")}
+        feedHint={t("Added straight to your CRM, without duplicate checks.")}
+        steps={job.steps}
+        listings={job.listings}
+        startedAt={job.snapshot?.created_at}
+        onCancel={cancel}
+        cancelling={cancelling}
+        attention={job.attention}
+      />
+    );
   } else if (state === "running") {
     key = "running";
     view = (
@@ -195,7 +262,8 @@ export default function App() {
       <DoneView
         listings={job.listings}
         onOpen={setDetails}
-        onNewSearch={newSearch}
+        manual={manualJob}
+        onNewSearch={manualJob ? openManual : newSearch}
         onBack={() => {
           setSelected(new Set(job.listings.filter((l) => l.status === "found").map((l) => l.uid)));
           setShowList(true);
@@ -216,15 +284,15 @@ export default function App() {
       />
     );
   } else {
-    key = "search";
-    view = <SearchForm onStart={start} busy={starting} />;
+    key = formKey;
+    view = form;
   }
 
   return (
     <div className="flex min-h-full flex-col">
       <header className="sticky top-0 z-30 border-b border-separator bg-background">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3">
-          <button type="button" className="flex items-center gap-3 text-left" onClick={() => state !== "running" && state !== "submitting" && newSearch()}>
+          <button type="button" className="flex items-center gap-3 text-left" onClick={() => !busy && newSearch()}>
             <img src="./icon.svg" alt="" className="size-9" />
             <div>
               <div className="font-semibold leading-tight">AutoListing</div>
@@ -232,6 +300,10 @@ export default function App() {
             </div>
           </button>
           <div className="flex items-center gap-2">
+            <Button size="sm" variant="tertiary" isDisabled={busy} onPress={openManual}>
+              <Link2 className="size-4" />
+              {t("Manual upload")}
+            </Button>
             {devMode ? (
               <Button size="sm" variant="tertiary" onPress={() => setDevPanelOpen(true)}>
                 <Code2 className="size-4" />
