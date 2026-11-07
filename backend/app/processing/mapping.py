@@ -294,6 +294,8 @@ def entrust_remarks(listing: Listing) -> str:
     lines.append(listing.source_url)
     if listing.description:
         lines.append(listing.description.replace("\n", "  "))
+    if listing.location.lat and listing.location.lng:
+        lines.append(f"{listing.location.lat}, {listing.location.lng}")
     return "\n".join(lines)
 
 
