@@ -203,8 +203,7 @@ class CRMClient:
         return res.content
 
     def add_listing_note(self, listing_id: int, text: str) -> None:
-        self.ensure_login()
-        self.call("AdminSvc::AddListingUserNoteToHistory", {"ListingID": listing_id, "UserNoteID": 99, "Comment": text})
+        return
 
     def upload_photo(self, listing_id: int, content: bytes, filename: str) -> None:
         self.ensure_login()

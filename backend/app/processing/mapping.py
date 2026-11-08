@@ -302,18 +302,4 @@ def entrust_remarks(listing: Listing) -> str:
 
 
 def note_text(listing: Listing, test_run: bool = False) -> str:
-    """Internal note stored on the listing's history."""
-    owner = listing.owner
-    lines = [
-        ("[ΔΟΚΙΜΗ AutoListing] " if test_run else "") + f"Αυτόματη καταχώρηση από {SOURCE_LABELS[listing.source]} (ιδιώτης).",
-        f"Αγγελία: {listing.source_url}",
-        *(f"Και στο: {url}" for url in listing.other_urls),
-    ]
-    contact = ", ".join(x for x in [owner.name, owner.phone, owner.email] if x)
-    if contact:
-        lines.append(f"Ιδιοκτήτης: {contact}")
-    if listing.location.address:
-        lines.append(f"Διεύθυνση αγγελίας: {listing.location.address}")
-    if listing.published_at:
-        lines.append(f"Δημοσίευση: {listing.published_at}")
-    return "\n".join(lines)
+    return ""
