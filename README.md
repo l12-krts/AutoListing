@@ -75,14 +75,32 @@ only on your computer, in `~/.autolisting/settings.json`.
 4. Press **Add to CRM** and confirm. When it finishes, each new listing has an **Open** button that
    takes you straight to it in the CRM.
 
-### Manual upload (from links)
+### Add by link
 
-Already have the ads? Press **Manual upload** in the top-right corner and paste one or more links to
-xe.gr or spitogatos.gr ads (one per line). The box shows how many ads it recognised and which links are
-not ads. Press **Add to CRM** and each ad is read and created in the CRM straight away: there is no
-search, no private-owner filter, no duplicate check and no review step, so an ad you paste twice is
-added twice. The owner is still saved as a contact the usual way (an existing contact with the same
-phone is linked, never changed). Links that could not be added are listed with the reason.
+Already have the ads? Choose **Add by link** at the top and paste one or more links to xe.gr or
+spitogatos.gr ads (one per line). The box shows how many ads it recognised and which links are not ads.
+Press **Add to CRM** and each ad is read and added to the CRM straight away: there is no search, no
+private-owner filter and no review step. A property the CRM already has is updated instead of added
+twice, and the owner is saved as a contact the usual way (an existing contact with the same phone is
+linked, never changed). Links that could not be added are listed with the reason.
+
+### Bulk changes
+
+**Bulk changes** at the top works on the listings already in the CRM:
+
+1. **Find** them with the filters (areas, sale/rent, status, agent, price, size, dates, address, owner)
+   and press **Search the CRM**.
+2. **Columns**: type a field's name (Υ/Δ, Θέρμανση, Παρατηρήσεις…) to add it to the table and the Excel
+   file, and remove a column with its ×. Fields marked with a clock are read listing by listing, so they
+   fill in page by page and make the download slower; the table and the **Download .xlsx** button show
+   how far the reading is.
+3. **Change** the ticked listings: price, status, responsible or service agent, street names, owner
+   names, **Other fields** (any field, feature or assignment remark: pick the field, what to do and the
+   value, and **Add a change** for more), or delete them.
+4. **Preview the changes** lists every listing with each field's value before and after. Nothing is sent
+   until you tick "I checked these changes" and apply them (deleting needs a long press).
+
+Hover the **(i)** next to a title or a field for a short explanation.
 
 ### If something goes wrong
 
@@ -161,7 +179,7 @@ To release a new version, raise `"version"` in `frontend/package.json` before bu
 
 ```
 backend/    Python (FastAPI) — scraping → processing → CRM entry
-frontend/   Desktop app (Electron + React + HeroUI)
+frontend/   Desktop app (Electron + React + krts.ui)
 scripts/    setup / start helpers
 ```
 

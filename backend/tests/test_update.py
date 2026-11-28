@@ -93,3 +93,24 @@ def test_photo_hash_and_crm_photo_addresses():
     assert crm_photo_url({"ID": 1, "Url": "https://cdn.example/a.jpg"}, "https://crm.example") == "https://cdn.example/a.jpg"
     assert crm_photo_url({"Path": "/photos/1/a.JPG"}, "https://crm.example") == "https://crm.example/photos/1/a.JPG"
     assert crm_photo_url({"ID": 1, "Name": "a.jpg"}, "https://crm.example") is None  # no path: cannot be fetched
+
+
+def test_empty_tags_count_as_missing(spitogatos_raw):
+    """ListingDetailsFull lists every tag of the CRM, the empty ones with no value: they are filled like missing
+    ones, never sent back, and an empty tag that disappears is not a lost one."""
+    listing = _listing(spitogatos_raw)
+    record = crm_record(listing)
+    bedrooms = next(t for t in record["Tags"] if t["ID"] == TAG["bedrooms"])
+    bedrooms["TagValue"] = None  # Υ/Δ listed, but empty
+    record["Tags"] += [{"ID": 160, "TypeID": 1, "TagValue": ""}, {"ID": 182, "TypeID": 4, "TagValue": False},
+                       {"ID": 48, "TypeID": 3, "TagValue": []}]
+    plan = plan_update(record, listing)
+
+    assert "Υπνοδωμάτια" in plan.filled
+    sent = plan.payload["Tags"]
+    assert [t["TagValue"] for t in sent if t["ID"] == TAG["bedrooms"]] == [listing.bedrooms]  # once, with the value
+    assert not {160, 182, 48} & {t["ID"] for t in sent}
+    assert all(t["TagValue"] not in (None, "", False, []) for t in form_payload(record)["Tags"])
+
+    after = as_details({**form_payload(record), "EntrustCust": record["EntrustCust"][0]})
+    assert not [p for p in unexpected_changes(record, after, plan) if p.startswith("Tags lost")]

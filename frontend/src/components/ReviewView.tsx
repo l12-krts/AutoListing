@@ -1,11 +1,11 @@
-import { Alert, Button, Card, Checkbox, Modal, ToggleButton, ToggleButtonGroup } from "@heroui/react";
+import { Button, Card, Checkbox, Dialog, Modal, Segment, SegmentedControl } from "krts.ui";
 import { CloudUpload, RotateCcw, SearchX } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { useT } from "../lib/i18n";
 import type { Listing } from "../lib/types";
 import { useApp } from "./AppContext";
 import { ListingCard } from "./ListingCard";
+import { Callout, InfoTip } from "./ui";
 
 type Filter = "ready" | "all" | "skipped";
 
@@ -30,6 +30,7 @@ export function ReviewView({ listings, selected, setSelected, onOpen, onSubmit, 
   const skipped = listings.filter((l) => l.status === "duplicate" || l.status === "invalid");
   const shown = filter === "ready" ? ready : filter === "skipped" ? skipped : listings;
   const chosen = useMemo(() => ready.filter((l) => selected.has(l.uid)), [ready, selected]);
+  const updates = chosen.filter((l) => l.crm.existing_listing_code).length;
 
   const toggle = (uid: string, on: boolean) => {
     const next = new Set(selected);
@@ -40,148 +41,107 @@ export function ReviewView({ listings, selected, setSelected, onOpen, onSubmit, 
 
   if (listings.length === 0) {
     return (
-      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="mx-auto max-w-xl">
-        <Card>
-          <Card.Content className="flex flex-col items-center gap-3 py-10 text-center">
-            <SearchX className="size-10 text-muted" />
-            <h2 className="text-lg font-semibold">{t("No private listings found")}</h2>
-            <p className="text-muted">{t("Try a wider price or size range, or add more areas.")}</p>
-            <Button onPress={onNewSearch}>
-              <RotateCcw className="size-4" />
-              {t("New search")}
-            </Button>
-          </Card.Content>
-        </Card>
-      </motion.div>
+      <Card className="mx-auto flex max-w-lg flex-col items-center gap-3 px-6 py-12 text-center">
+        <SearchX className="size-9 text-fg-subtle" />
+        <h2 className="text-lg font-semibold">{t("No private listings found")}</h2>
+        <p className="text-fg-muted">{t("Try a wider price or size range, or add more areas.")}</p>
+        <Button variant="primary" size="sm" onPress={onNewSearch} startContent={<RotateCcw className="size-4" />}>
+          {t("New search")}
+        </Button>
+      </Card>
     );
   }
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mx-auto flex w-full max-w-6xl flex-col gap-5 pb-28">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 pb-28">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-semibold">
+          <h2 className="text-2xl font-semibold tracking-[-0.015em]">
             {tn(ready.length, "{n} listing is ready for your CRM", "{n} listings are ready for your CRM")}
           </h2>
-          <p className="text-muted">
-            {tn(listings.length, "Found {n} private listing.", "Found {n} private listings.")}{" "}
-            {skipped.length > 0 ? t("{n} skipped because they are already in the CRM or miss key data.", { n: skipped.length }) : ""}
+          <p className="flex items-center gap-1 text-fg-muted">
+            {tn(listings.length, "Found {n} private listing.", "Found {n} private listings.")}
+            {skipped.length > 0 ? (
+              <InfoTip>{t("{n} skipped because they are already in the CRM or miss key data.", { n: skipped.length })}</InfoTip>
+            ) : null}
           </p>
         </div>
-        <ToggleButtonGroup
-          selectionMode="single"
-          disallowEmptySelection
-          size="sm"
+        <SegmentedControl
+          aria-label={t("Show")}
           selectedKeys={[filter]}
-          onSelectionChange={(keys) => setFilter([...keys][0] as Filter)}
+          onSelectionChange={(keys) => {
+            const next = [...keys][0];
+            if (next) setFilter(next as Filter);
+          }}
         >
-          <ToggleButton id="ready">{t("Ready ({n})", { n: ready.length })}</ToggleButton>
-          <ToggleButton id="skipped">
-            <ToggleButtonGroup.Separator />
-            {t("Skipped ({n})", { n: skipped.length })}
-          </ToggleButton>
-          <ToggleButton id="all">
-            <ToggleButtonGroup.Separator />
-            {t("All ({n})", { n: listings.length })}
-          </ToggleButton>
-        </ToggleButtonGroup>
+          <Segment id="ready">{t("Ready ({n})", { n: ready.length })}</Segment>
+          <Segment id="skipped">{t("Skipped ({n})", { n: skipped.length })}</Segment>
+          <Segment id="all">{t("All ({n})", { n: listings.length })}</Segment>
+        </SegmentedControl>
       </div>
 
       {settings?.dry_run ? (
-        <Alert status="warning">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Title>{t("Dry run is on")}</Alert.Title>
-            <Alert.Description>{t("Nothing will be sent to the CRM. Turn it off in Settings.")}</Alert.Description>
-          </Alert.Content>
-        </Alert>
+        <Callout tone="warning" title={t("Dry run is on")}>
+          {t("Nothing will be sent to the CRM. Turn it off in Settings.")}
+        </Callout>
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <AnimatePresence>
-          {shown.map((l) => (
-            <ListingCard
-              key={l.uid}
-              listing={l}
-              selectable={l.status === "found" || l.status === "failed" || l.status === "skipped"}
-              selected={selected.has(l.uid)}
-              onSelectedChange={(on) => toggle(l.uid, on)}
-              onOpen={() => onOpen(l)}
-            />
-          ))}
-        </AnimatePresence>
+        {shown.map((l) => (
+          <ListingCard
+            key={l.uid}
+            listing={l}
+            selectable={l.status === "found" || l.status === "failed" || l.status === "skipped"}
+            selected={selected.has(l.uid)}
+            onSelectedChange={(on) => toggle(l.uid, on)}
+            onOpen={() => onOpen(l)}
+          />
+        ))}
       </div>
 
-      <motion.div
-        initial={{ y: 80 }}
-        animate={{ y: 0 }}
-        transition={{ type: "spring", stiffness: 260, damping: 28 }}
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-separator bg-background"
-      >
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-4">
-          <div className="flex items-center gap-2">
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line-subtle bg-bg shadow-float transition-transform duration-300 ease-out starting:translate-y-full">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-3.5">
+          <div className="flex items-center gap-1">
             <Button size="sm" variant="ghost" onPress={() => setSelected(new Set(ready.map((l) => l.uid)))}>
               {t("Select all")}
             </Button>
             <Button size="sm" variant="ghost" onPress={() => setSelected(new Set())}>
               {t("Clear")}
             </Button>
-            <span className="text-sm text-muted">{t("{n} selected", { n: chosen.length })}</span>
+            <span className="ml-2 text-sm text-fg-muted tabular-nums">{t("{n} selected", { n: chosen.length })}</span>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="secondary" onPress={onNewSearch}>
-              <RotateCcw className="size-4" />
+            <Button size="sm" variant="secondary" onPress={onNewSearch} startContent={<RotateCcw className="size-4" />}>
               {t("New search")}
             </Button>
-            <Button isDisabled={chosen.length === 0} isPending={submitting} onPress={() => setConfirm(true)}>
-              <CloudUpload className="size-4" />
+            <Button
+              size="sm"
+              variant="primary"
+              isDisabled={chosen.length === 0}
+              isPending={submitting}
+              onPress={() => setConfirm(true)}
+              startContent={<CloudUpload className="size-4" />}
+            >
               {chosen.length ? t("Add {n} to CRM", { n: chosen.length }) : t("Add to CRM")}
             </Button>
           </div>
         </div>
-      </motion.div>
+      </div>
 
-      <Modal.Backdrop isOpen={confirm} onOpenChange={setConfirm}>
-        <Modal.Container size="sm">
-          <Modal.Dialog>
-            <Modal.CloseTrigger />
-            <Modal.Header>
-              <Modal.Icon className="bg-accent-soft text-accent">
-                <CloudUpload className="size-5" />
-              </Modal.Icon>
-              <Modal.Heading>{tn(chosen.length, "Add {n} listing to the CRM?", "Add {n} listings to the CRM?")}</Modal.Heading>
-            </Modal.Header>
-            <Modal.Body className="flex flex-col gap-3">
-              <p>
-                {t("Each one is created as Ιδιωτικό-Εμπιστευτικό with its photos, and the owner is saved as a contact (existing contacts are reused, never changed).")}
-              </p>
-              {chosen.some((l) => l.crm.existing_listing_code) ? (
-                <p>
-                  {tn(
-                    chosen.filter((l) => l.crm.existing_listing_code).length,
-                    "{n} is already in the CRM: that listing gets the new price, the details it is missing, the ad's link and new photos. Nothing it has is overwritten.",
-                    "{n} are already in the CRM: those listings get the new price, the details they are missing, the ad's link and new photos. Nothing they have is overwritten.",
-                  )}
-                </p>
-              ) : null}
-              {devMode ? (
-                <Checkbox isSelected={testRun} onChange={setTestRun}>
-                  <Checkbox.Content>
-                    <Checkbox.Control>
-                      <Checkbox.Indicator />
-                    </Checkbox.Control>
-                    {t("Mark as a test run (adds “[ΔΟΚΙΜΗ]” to the internal note)")}
-                  </Checkbox.Content>
-                </Checkbox>
-              ) : null}
-            </Modal.Body>
-            <Modal.Footer>
-              <Button slot="close" variant="secondary">
+      <Modal isOpen={confirm} onOpenChange={setConfirm} size="md">
+        <Dialog
+          title={tn(chosen.length, "Add {n} listing to the CRM?", "Add {n} listings to the CRM?")}
+          footer={(close) => (
+            <>
+              <Button size="sm" variant="secondary" onPress={close}>
                 {t("Cancel")}
               </Button>
               <Button
+                size="sm"
+                variant="primary"
+                autoFocus
                 onPress={async () => {
-                  setConfirm(false);
+                  close();
                   await onSubmit(
                     chosen.map((l) => l.uid),
                     testRun,
@@ -190,10 +150,30 @@ export function ReviewView({ listings, selected, setSelected, onOpen, onSubmit, 
               >
                 {t("Add to CRM")}
               </Button>
-            </Modal.Footer>
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
-    </motion.div>
+            </>
+          )}
+        >
+          <div className="flex flex-col gap-3 text-[15px] leading-relaxed text-fg-muted">
+            <p>
+              {t("Each one is created as Ιδιωτικό-Εμπιστευτικό with its photos, and the owner is saved as a contact (existing contacts are reused, never changed).")}
+            </p>
+            {updates ? (
+              <p>
+                {tn(
+                  updates,
+                  "{n} is already in the CRM: that listing gets the new price, the details it is missing, the ad's link and new photos. Nothing it has is overwritten.",
+                  "{n} are already in the CRM: those listings get the new price, the details they are missing, the ad's link and new photos. Nothing they have is overwritten.",
+                )}
+              </p>
+            ) : null}
+            {devMode ? (
+              <Checkbox className="text-sm text-fg" isSelected={testRun} onChange={setTestRun}>
+                {t("Mark as a test run (adds “[ΔΟΚΙΜΗ]” to the internal note)")}
+              </Checkbox>
+            ) : null}
+          </div>
+        </Dialog>
+      </Modal>
+    </div>
   );
 }

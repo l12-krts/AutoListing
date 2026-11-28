@@ -424,8 +424,24 @@ def _show(key: str, value, lang: str) -> str:
         shown = "Όχι" if lang == "el" else "No"
     if isinstance(shown, float) and shown.is_integer():
         shown = int(shown)
-    text = "—" if shown in (None, "") else str(shown)
-    return text if len(text) <= 160 else text[:157] + "…"
+    return "—" if shown in (None, "") else str(shown)
+
+
+def clip_pair(before: str, after: str, limit: int = 160, context: int = 40) -> tuple[str, str]:
+    """Long texts cut to ``limit`` around where they differ, so the preview shows an append to long remarks, or a
+    replacement deep inside a description, instead of the same first characters twice."""
+    if len(before) <= limit and len(after) <= limit:
+        return before, after
+    same = 0
+    while same < min(len(before), len(after)) and before[same] == after[same]:
+        same += 1
+    start = max(0, same - context)
+
+    def cut(text: str) -> str:
+        piece = text[start:start + limit]
+        return ("…" if start else "") + piece + ("…" if start + limit < len(text) else "")
+
+    return cut(before), cut(after)
 
 
 def _set_tag(payload: dict, tag_id: int, info: dict, value) -> None:
@@ -513,8 +529,10 @@ def preview(rows: list[dict], op: BulkOperation, agents: dict[int, str], lang: s
             planned = plan_fields(row, op.edits)
             if not planned:
                 continue
-            fields = [{"key": key, "en": info["en"], "el": info["el"], "before": _show(key, old, lang),
-                       "after": _show(key, new, lang)} for key, info, old, new in planned]
+            fields = []
+            for key, info, old, new in planned:
+                before, after = clip_pair(_show(key, old, lang), _show(key, new, lang))
+                fields.append({"key": key, "en": info["en"], "el": info["el"], "before": before, "after": after})
             name = "el" if lang == "el" else "en"
             changes.append({"target": "listing", "id": _int(row.get("ID")), "code": str(row.get("ListingCode") or ""),
                             "label": _label(row), "fields": fields,

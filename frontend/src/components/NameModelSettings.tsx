@@ -1,11 +1,12 @@
-import { Alert, Button, Description, Input, Label, ProgressBar, Spinner, TextField } from "@heroui/react";
-import { CircleCheck, CircleX } from "lucide-react";
+import { Button, ProgressBar, Spinner } from "krts.ui";
+import { CircleCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { salutation } from "../lib/format";
 import { useT } from "../lib/i18n";
 import type { NameModelStatus, NameTryResult } from "../lib/types";
 import { useApp } from "./AppContext";
+import { Callout, SectionTitle, TextInput } from "./ui";
 
 const mb = (bytes: number) => Math.round(bytes / 1_000_000);
 
@@ -55,17 +56,16 @@ export function NameModelSettings() {
     }
   };
 
-  if (!status) return <Spinner size="sm" />;
+  if (!status) return <Spinner size={16} />;
   const size = mb(status.size);
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <h3 className="font-medium">{t("Owner names")}</h3>
-        <p className="text-sm text-muted">
-          {t("A small AI model writes owners' names in Greek (georgios → ΓΕΩΡΓΙΟΣ) and picks Κύριε or Κυρία for new contacts. It runs on this computer, nothing is sent anywhere.")}
-        </p>
-      </div>
+      <SectionTitle
+        info={t("A small AI model writes owners' names in Greek (georgios → ΓΕΩΡΓΙΟΣ) and picks Κύριε or Κυρία for new contacts. It runs on this computer, nothing is sent anywhere.")}
+      >
+        {t("Owner names")}
+      </SectionTitle>
 
       {status.state === "ready" ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -73,7 +73,7 @@ export function NameModelSettings() {
             <CircleCheck className="size-4 text-success" />
             {t("Model ready: {model}", { model: status.model })}
           </span>
-          <Button size="sm" variant="ghost" onPress={() => act(api.removeNameModel)} isPending={busy}>
+          <Button size="xs" variant="ghost" onPress={() => act(api.removeNameModel)} isPending={busy}>
             {t("Remove model")}
           </Button>
         </div>
@@ -81,21 +81,16 @@ export function NameModelSettings() {
         <div className="flex flex-col gap-2">
           <ProgressBar
             aria-label={t("Downloading the model")}
-            size="sm"
             value={status.state === "verifying" ? status.size : status.downloaded}
             maxValue={status.size}
-          >
-            <ProgressBar.Track>
-              <ProgressBar.Fill />
-            </ProgressBar.Track>
-          </ProgressBar>
-          <div className="flex items-center justify-between gap-2 text-sm text-muted">
+          />
+          <div className="flex items-center justify-between gap-2 text-sm text-fg-muted tabular-nums">
             <span>
               {status.state === "verifying"
                 ? t("Checking the download…")
                 : t("Downloading… {done} of {total} MB", { done: mb(status.downloaded), total: size })}
             </span>
-            <Button size="sm" variant="ghost" onPress={() => act(api.removeNameModel)} isPending={busy}>
+            <Button size="xs" variant="ghost" onPress={() => act(api.removeNameModel)} isPending={busy}>
               {t("Cancel")}
             </Button>
           </div>
@@ -103,18 +98,12 @@ export function NameModelSettings() {
       ) : (
         <div className="flex flex-col gap-2">
           {status.state === "error" && status.error ? (
-            <Alert status="danger">
-              <Alert.Indicator>
-                <CircleX />
-              </Alert.Indicator>
-              <Alert.Content>
-                <Alert.Title>{tx(status.error.message)}</Alert.Title>
-                {status.error.hint ? <Alert.Description>{tx(status.error.hint)}</Alert.Description> : null}
-              </Alert.Content>
-            </Alert>
+            <Callout tone="danger" title={tx(status.error.message)}>
+              {status.error.hint ? tx(status.error.hint) : null}
+            </Callout>
           ) : null}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm text-muted">
+            <span className="text-sm text-fg-muted">
               {t("Without it, Greeklish names stay in Latin letters and the salutation is often Άνευ.")}
             </span>
             <Button size="sm" variant="secondary" onPress={() => act(api.downloadNameModel)} isPending={busy}>
@@ -125,22 +114,26 @@ export function NameModelSettings() {
       )}
 
       <div className="flex items-end gap-2">
-        <TextField value={name} onChange={setName} fullWidth>
-          <Label>{t("Try a name")}</Label>
-          <Input placeholder="georgios ioannou" onKeyDown={(e) => e.key === "Enter" && tryName()} />
-        </TextField>
-        <Button variant="tertiary" onPress={tryName} isPending={trying} isDisabled={!name.trim()}>
+        <TextInput
+          label={t("Try a name")}
+          value={name}
+          onChange={setName}
+          placeholder="georgios ioannou"
+          onKeyDown={(e) => e.key === "Enter" && tryName()}
+          className="flex-1"
+        />
+        <Button size="sm" variant="secondary" onPress={tryName} isPending={trying} isDisabled={!name.trim()}>
           {t("Try")}
         </Button>
       </div>
       {result ? (
-        <Description>
-          <span className="font-medium text-foreground">
+        <p className="text-[13px] text-fg-muted">
+          <span className="font-medium text-fg">
             {salutation(result.gender)} · {[result.lastname, result.name].filter(Boolean).join(" ")}
           </span>{" "}
-          <code className="text-xs">{JSON.stringify({ name: result.name, lastname: result.lastname, gender: result.gender })}</code>
+          <code className="font-mono text-xs">{JSON.stringify({ name: result.name, lastname: result.lastname, gender: result.gender })}</code>
           {result.source === "rules" ? ` (${t("without the model")})` : null}
-        </Description>
+        </p>
       ) : null}
     </div>
   );

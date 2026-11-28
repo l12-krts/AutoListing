@@ -1,10 +1,45 @@
 @import "tailwindcss";
-@import "@heroui/styles";
+/* krts.ui: theme tokens (bg, fg, surface, line, primary…) and its built classes. */
+@import "krts.ui/tailwind.css";
 
-@custom-variant dark (&:where(.dark, .dark *));
+/* Allo GR (https://github.com/l12-krts/Allo-GR): the variable font with roundness 50, bundled so the
+   desktop app works offline. SIL Open Font License 1.1 (assets/fonts/Allo-OFL.txt). */
+@font-face {
+  font-family: "Allo";
+  src: url("./assets/fonts/AlloVariableFriendly.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 
-html,
-body,
-#root {
-  height: 100%;
+@theme inline {
+  --font-sans: "Allo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-canvas: var(--app-canvas);
+}
+
+/* The page sits a shade below the cards so panels read as panels. */
+:root {
+  --app-canvas: #f6f6f5;
+}
+:root:where(.dark, [data-theme="dark"]) {
+  --app-canvas: #0b0b0b;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--app-canvas);
+    color: var(--krts-fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--krts-primary) 18%, transparent);
+  }
 }
