@@ -8,12 +8,14 @@ The price does not count: a property re-posted cheaper is still the same propert
 from __future__ import annotations
 
 import logging
+import re
 from typing import Optional
 
 from ..entry.crm import CRMClient
 from ..ledger import Ledger
 from ..i18n import L
 from ..models import SOURCE_LABELS, Area, Listing
+from .places import context_score, name_matches
 from .update import crm_floor, plan_update
 from .vocab import CRM_LISTING_TYPE, CRM_STATUS_DELETED, PROPERTY_TYPES, fold
 
@@ -38,33 +40,49 @@ class LocationResolver:
         return self._cache[key]
 
     def resolve(self, listing: Listing) -> bool:
+        """Set ``listing.crm``'s location. The neighbourhood inside its city first, then the city, then the
+        neighbourhood as a city (central Athens: "Αθήνα - Κέντρο (Κολωνάκι)" is the CRM city Κολωνάκι); names
+        may be one part of a combined name ("Αμπελόκηποι - Πεντάγωνο"). Places with the same name in different
+        parts of Greece are told apart by the ad's wider places and the searched area's county. Without a
+        match, the area the user searched in (with a warning)."""
         area_info = (listing.raw.get("summary") or {}).get("_area") or {}
         search_area = Area(**area_info) if area_info else None
         city = listing.location.area
         district = listing.location.subarea
+        context = [c for c in (listing.location.context, listing.location.address) if c]
+
+        def rank(loc: dict) -> tuple:
+            score = context_score(context, f"{loc.get('Description') or ''} {loc.get('CountyDescription') or ''}",
+                                  loc.get("DistrictDescription") or loc.get("CityDescription"))
+            in_search = bool(search_area and search_area.county_id and loc.get("County") == search_area.county_id)
+            return (-score, not in_search)
+
+        def city_of(loc: dict) -> bool:
+            if not city:
+                return True
+            if name_matches(city, loc.get("CityDescription")) or name_matches(loc.get("CityDescription"), city):
+                return True
+            return bool(search_area and search_area.city_id and loc.get("City") == search_area.city_id)
 
         match: Optional[dict] = None
         # 1) neighbourhood inside the city, e.g. "Άνω Πάτημα" in "Χαλάνδρι"
         if district:
-            for loc in self._search(district):
-                if loc.get("District") and fold(loc.get("DistrictDescription")) == fold(district):
-                    if not city or fold(loc.get("CityDescription")) == fold(city) or (
-                        search_area and loc.get("City") == search_area.city_id
-                    ):
-                        match = loc
-                        break
-        # 2) the city itself
-        if match is None and city:
-            candidates = [loc for loc in self._search(city)
-                          if not loc.get("District") and fold(loc.get("CityDescription")) == fold(city)]
-            if search_area and search_area.county_id:
-                candidates.sort(key=lambda loc: loc.get("County") != search_area.county_id)
-            match = candidates[0] if candidates else None
+            found = [loc for loc in self._search(district)
+                     if loc.get("District") and name_matches(loc.get("DistrictDescription"), district) == 2 and city_of(loc)]
+            match = min(found, key=rank) if found else None
+        # 2) the city itself, also one part of a combined name ("Αμπελόκηποι - Πεντάγωνο")
+        # 3) the neighbourhood as a city ("Αθήνα - Κέντρο (Κολωνάκι)")
+        for term in self._city_terms(city) + self._city_terms(district):
+            if match is not None:
+                break
+            found = [loc for loc in self._search(term)
+                     if not loc.get("District") and loc.get("City") and name_matches(loc.get("CityDescription"), term) == 2]
+            match = min(found, key=rank) if found else None
         if match is not None:
             self._apply(listing, match.get("ID"), match.get("Description"), match.get("Region"), match.get("County"),
                         match.get("City"), match.get("District"))
             return True
-        # 3) fall back to the area the user searched in
+        # 4) fall back to the area the user searched in
         if search_area and search_area.region_id:
             self._apply(listing, search_area.crm_location_id, search_area.label, search_area.region_id,
                         search_area.county_id, search_area.city_id, search_area.district_id)
@@ -72,6 +90,14 @@ class LocationResolver:
                                       f"Τοποθετήθηκε στο «{search_area.label}» (η ακριβής γειτονιά δεν βρέθηκε στο CRM)."))
             return True
         return False
+
+    @staticmethod
+    def _city_terms(name: Optional[str]) -> list[str]:
+        """``name`` and, for a combined name ("Αμπελόκηποι - Πεντάγωνο"), each of its parts."""
+        if not name:
+            return []
+        parts = [p.strip() for p in re.split(r"\s+-\s+|/", name) if p.strip()]
+        return list(dict.fromkeys([name, *parts]))
 
     @staticmethod
     def _apply(listing: Listing, loc_id, label, region, county, city, district) -> None:
@@ -112,51 +138,154 @@ def _similar(a: Listing, size, price) -> bool:
     return True
 
 
+# Property types an owner may file under either name on the two sites (spitogatos "Studio" is xe "Διαμέρισμα").
+TYPE_FAMILIES = [
+    {"apartment", "studio", "floor_apartment", "loft"},
+    {"maisonette", "detached_house", "semi_detached", "villa"},
+    {"building", "apartment_complex", "commercial_building"},
+    {"office", "hall", "other_commercial"},
+    {"warehouse", "industrial", "craft_space"},
+    {"plot", "parcel", "other_land"},
+]
+_TYPE_BY_ID = {item_id: name for name, (item_id, _label, _category) in PROPERTY_TYPES.items()}
+_TYPE_BY_LABEL = {(fold(label), category): name for name, (_id, label, category) in PROPERTY_TYPES.items()}
+_CATEGORY_BY_ID = {1: "residential", 2: "commercial", 3: "land"}
+# How far apart two map points of the same property can be: an ad's point may be the street, not the
+# building, and a CRM listing without its exact point only has the public point (up to 200 m away).
+NEAR_M = 400
+
+
+def field(detail: dict, *keys: str):
+    """The first of ``keys`` the CRM record has a value for (ListingDetailsFull says "Listingtypeid" and
+    "Itemtypeid" where the form says "ListingTypeID" and "ItemTypeID")."""
+    for key in keys:
+        if detail.get(key) not in (None, ""):
+            return detail.get(key)
+    return None
+
+
+def same_kind(a: Optional[str], b: Optional[str]) -> bool:
+    if not a or not b:
+        return False
+    return a == b or any(a in family and b in family for family in TYPE_FAMILIES)
+
+
+def crm_property_type(detail: dict) -> Optional[str]:
+    """The normalised property type of a CRM listing (full record or search row)."""
+    item_type = _int(field(detail, "ItemTypeID", "Itemtypeid"))
+    if item_type in _TYPE_BY_ID:
+        return _TYPE_BY_ID[item_type]
+    category = _CATEGORY_BY_ID.get(_int(field(detail, "Itemcategoryid", "ItemCategoryID")) or 0)
+    label = fold(detail.get("ItemTypeDescription"))
+    return _TYPE_BY_LABEL.get((label, category)) or next(
+        (name for (lbl, _cat), name in _TYPE_BY_LABEL.items() if lbl == label), None)
+
+
+def sizes_match(a, b) -> bool:
+    """Sizes of the same property: within 3 m², or 4% for big ones (owners round differently on each site)."""
+    a, b = _num(a), _num(b)
+    return bool(a and b) and abs(a - b) <= max(3.0, 0.04 * max(a, b))
+
+
+def distance_between(a_lat, a_lng, b_lat, b_lng) -> Optional[float]:
+    from .mapping import distance_m
+
+    points = [_num(v) for v in (a_lat, a_lng, b_lat, b_lng)]
+    if any(v is None or v == 0 for v in points):
+        return None
+    return distance_m(*points)
+
+
+def ad_distance(a: Listing, b: Listing) -> Optional[float]:
+    """Metres between two ads' map points, when both are exact (a hidden address is only roughly placed)."""
+    if not (a.location.exact and b.location.exact):
+        return None
+    return distance_between(a.location.lat, a.location.lng, b.location.lat, b.location.lng)
+
+
+def crm_point(detail: dict) -> tuple:
+    """A CRM listing's exact point, else its public point."""
+    if _num(detail.get("Latitudereal")) and _num(detail.get("Longitudereal")):
+        return detail.get("Latitudereal"), detail.get("Longitudereal")
+    return detail.get("Latitude"), detail.get("Longitude")
+
+
+def _same_place(city_a, district_a, city_b, district_b, distance: Optional[float]) -> bool:
+    """Same CRM city; different neighbourhoods only when the map points say it is the same spot (the two
+    sites often name the neighbourhood differently)."""
+    if city_a and city_b and city_a != city_b:
+        return False
+    if district_a and district_b and district_a != district_b:
+        return distance is not None and distance <= NEAR_M
+    return True
+
+
+def readable(detail: dict) -> bool:
+    """The CRM record has what ``same_as_crm`` compares."""
+    return (field(detail, "ListingTypeID", "Listingtypeid") is not None and crm_property_type(detail) is not None
+            and detail.get("Size") is not None)
+
+
 def same_property(a: Listing, b: Listing) -> bool:
     """Two ads of the same property (any price)."""
-    if a.transaction != b.transaction or a.property_type != b.property_type:
+    if a.transaction != b.transaction or not same_kind(a.property_type, b.property_type):
         return False
-    if not a.size_sqm or not b.size_sqm or abs(a.size_sqm - b.size_sqm) > 3:
+    if not sizes_match(a.size_sqm, b.size_sqm):
         return False
     if a.floor and b.floor and fold(a.floor) != fold(b.floor):
         return False
+    distance = ad_distance(a, b)
+    if distance is not None and distance > 2 * NEAR_M:
+        return False
     if a.crm.city_id and b.crm.city_id:
-        if a.crm.city_id != b.crm.city_id:
-            return False
-        return not (a.crm.district_id and b.crm.district_id and a.crm.district_id != b.crm.district_id)
+        return _same_place(a.crm.city_id, a.crm.district_id, b.crm.city_id, b.crm.district_id, distance)
     if a.location.area and b.location.area and fold(a.location.area) != fold(b.location.area):
         return False
-    return not (a.location.subarea and b.location.subarea and fold(a.location.subarea) != fold(b.location.subarea))
+    if a.location.subarea and b.location.subarea and fold(a.location.subarea) != fold(b.location.subarea):
+        return distance is not None and distance <= NEAR_M
+    return True
 
 
 def same_as_crm(listing: Listing, detail: dict) -> bool:
-    """The ad is the property of this CRM listing (``ListingDetailsFull``), any price."""
-    if _int(detail.get("ListingTypeID")) != CRM_LISTING_TYPE[listing.transaction]:
+    """The ad is the property of this CRM listing (a ``ListingDetailsFull`` record or a ``SearchRequest``
+    row), any price."""
+    if _int(field(detail, "ListingTypeID", "Listingtypeid")) != CRM_LISTING_TYPE[listing.transaction]:
         return False
-    if _int(detail.get("ItemTypeID")) != PROPERTY_TYPES[listing.property_type][0]:
+    if not same_kind(crm_property_type(detail), listing.property_type):
         return False
-    size = _num(detail.get("Size"))
-    if not size or not listing.size_sqm or abs(size - listing.size_sqm) > 3:
+    if not sizes_match(detail.get("Size"), listing.size_sqm):
         return False
     floor = crm_floor(detail)
     if floor and listing.floor and fold(floor) != fold(listing.floor):
         return False
-    city, district = _int(detail.get("CityID")), _int(detail.get("DistrictID"))
-    if city and listing.crm.city_id and city != listing.crm.city_id:
+    distance = distance_between(listing.location.lat, listing.location.lng, *crm_point(detail)) if listing.location.exact else None
+    if distance is not None and distance > 2 * NEAR_M:
         return False
-    return not (district and listing.crm.district_id and district != listing.crm.district_id)
+    city = _int(field(detail, "CityID", "ListingCityID"))
+    district = _int(field(detail, "DistrictID", "ListingDistrictID"))
+    return _same_place(city, district, listing.crm.city_id, listing.crm.district_id, distance)
+
+
+def owner_keys(listing: Listing) -> list[str]:
+    """What the owner's CRM contact can be found by: the phone, then the e-mail."""
+    return [k for k in (listing.owner.phone, (listing.owner.email or "").strip().lower()) if k]
 
 
 class DuplicateChecker:
-    """Finds the CRM listing of the same property: the same ad added before (ledger), or the owner's
-    own listing of it (any CRM listing, also one entered by hand). A newer ad with something new
-    (price, details, link, photos) becomes an update of that listing; with nothing new it is skipped."""
+    """Finds the CRM listing of the same property: the same ad added before (ledger), the owner's own
+    listing of it (their contact found by phone), or a listing of it in the same place (the CRM's own
+    listing search: same sale/rent, type, size and place, plus the owner's phone or the same map point;
+    this also finds listings entered by hand under another contact, and the other site's ad added in an
+    earlier run). A newer ad with something new (price, details, link, photos) becomes an update of that
+    listing; with nothing new it is skipped."""
 
-    def __init__(self, crm: CRMClient, ledger: Ledger):
+    def __init__(self, crm: CRMClient, ledger: Ledger, max_photos: Optional[int] = None):
         self.crm = crm
         self.ledger = ledger
+        self.max_photos = max_photos
         self._customers: dict[str, list[dict]] = {}
         self._details: dict[str, dict] = {}
+        self._rows: dict[str, list[dict]] = {}
 
     def customers_for(self, phone: str) -> list[dict]:
         if phone not in self._customers:
@@ -168,12 +297,14 @@ class DuplicateChecker:
         return self._customers[phone]
 
     def link_owner(self, listing: Listing) -> list[dict]:
-        """Finds the owner's contact by phone, so it is linked to the listing (never modified)
-        instead of being created twice. Returns every contact with that phone."""
-        phone = listing.owner.phone
-        if not phone:
-            return []
-        customers = self.customers_for(phone)
+        """Finds the owner's contact by phone (then by e-mail: the CRM refuses a second contact with the
+        same e-mail too), so it is linked to the listing (never modified) instead of being created twice.
+        Returns every contact found."""
+        customers = []
+        for key in owner_keys(listing):
+            customers = self.customers_for(key)
+            if customers:
+                break
         if customers:
             customer = customers[0]
             listing.crm.existing_customer_id = customer.get("Customerid")
@@ -196,6 +327,8 @@ class DuplicateChecker:
             return  # added before, and the CRM could not be read: never add it twice
         if target is None:
             target = self._owner_target(listing, customers)
+        if target is None and listing.status == "found":
+            target = self._area_target(listing)
         if target:
             self._plan(listing, target)
 
@@ -241,7 +374,7 @@ class DuplicateChecker:
                 except Exception as exc:  # noqa: BLE001
                     log.warning("Could not read CRM listing %s: %s", code, exc)
                     detail = {}
-                if detail and {"ListingTypeID", "ItemTypeID", "Size"} <= detail.keys():
+                if detail and readable(detail):
                     if same_as_crm(listing, detail):
                         return detail
                 elif _similar(listing, item.get("Size"), item.get("CurrentPrice") or item.get("Price")):
@@ -255,6 +388,63 @@ class DuplicateChecker:
                     return None
         return None
 
+    def _area_target(self, listing: Listing) -> Optional[dict]:
+        """A CRM listing of this property found with the CRM's listing search (same city, sale/rent and
+        size), when it is surely the same: the owner's phone, or the same map point (exact points close
+        together, or any points close with the same floor or price within 10%)."""
+        if not listing.crm.city_id or not listing.size_sqm:
+            return None
+        rows = self._search_rows(listing)
+        for row in rows:
+            if _deleted(row) or not same_as_crm(listing, row):
+                continue
+            if not self._surely_same(listing, row):
+                continue
+            code = str(row.get("ListingCode") or "")
+            try:
+                detail = self.listing_detail(code) if code else {}
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Could not read CRM listing %s: %s", code, exc)
+                continue
+            if detail and readable(detail) and not _deleted(detail) and same_as_crm(listing, detail):
+                log.info("%s is the property of CRM listing %s (found by place)", listing.uid, code)
+                return detail
+        return None
+
+    def _search_rows(self, listing: Listing) -> list[dict]:
+        size = float(listing.size_sqm or 0)
+        margin = max(3.0, 0.04 * size)
+        query = {
+            "ListingTypeID": CRM_LISTING_TYPE[listing.transaction],
+            "RegionID": listing.crm.region_id, "CountyID": listing.crm.county_id, "CityID": listing.crm.city_id,
+            "SizeFrom": max(1, int(size - margin)), "SizeTo": int(size + margin + 1),
+        }
+        key = repr(sorted(query.items()))
+        if key not in self._rows:
+            try:
+                self._rows[key] = self.crm.search_listings(query, limit=100)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("CRM listing search failed: %s", exc)
+                self._rows[key] = []
+        return self._rows[key]
+
+    @staticmethod
+    def _surely_same(listing: Listing, row: dict) -> bool:
+        phones = {re.sub(r"\D", "", str(row.get(k) or ""))[-10:] for k in ("CustMobile", "CustPhone", "CustPhones")}
+        if listing.owner.phone and listing.owner.phone[-10:] in phones:
+            return True
+        distance = distance_between(listing.location.lat, listing.location.lng, *crm_point(row))
+        if distance is None:
+            return False
+        exact_both = listing.location.exact and _num(row.get("Latitudereal"))
+        if exact_both and distance <= 60:
+            return True
+        floor = crm_floor(row)
+        same_floor = bool(floor and listing.floor and fold(floor) == fold(listing.floor))
+        price = _num(row.get("CurrentPrice"))
+        close_price = bool(price and listing.price and abs(price - listing.price) <= 0.10 * max(price, listing.price))
+        return distance <= (150 if exact_both else NEAR_M) and (same_floor or close_price)
+
     def _plan(self, listing: Listing, detail: dict) -> None:
         code, listing_id = str(detail.get("ListingCode") or ""), _int(detail.get("ID"))
         try:
@@ -262,7 +452,7 @@ class DuplicateChecker:
         except Exception as exc:  # noqa: BLE001
             log.warning("Could not count the photos of CRM listing %s: %s", code, exc)
             photo_count = None
-        plan = plan_update(detail, listing, photo_count)
+        plan = plan_update(detail, listing, photo_count, max_photos=self.max_photos)
         listing.crm.url = self.crm.listing_url(code)
         if plan.empty:
             listing.status = "duplicate"

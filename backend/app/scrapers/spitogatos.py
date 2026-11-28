@@ -20,6 +20,7 @@ from ..errors import SiteBlockedError, SiteError
 from ..i18n import L
 from ..models import Area, SearchCriteria
 from ..processing.filters import floor_matches, posted_matches
+from ..processing.places import area_context, best_place
 from ..processing.vocab import fold
 from .base import BaseScraper
 
@@ -57,6 +58,12 @@ def floor_token(floor: Optional[int], low: bool) -> Optional[str]:
     return None if floor >= 12 else "15"
 
 
+def _is_challenge(text: str) -> bool:
+    """A bot-protection page instead of the API's JSON."""
+    head = (text or "")[:3000]
+    return "Pardon" in head or "<html" in head.lower() or "reese84" in head.lower() or "incapsula" in head.lower()
+
+
 def is_private(item: dict) -> bool:
     return not item.get("agent_id") and bool(item.get("enquirerId")) and not item.get("reAgent")
 
@@ -68,18 +75,24 @@ def listing_url(listing_id) -> str:
 class SpitogatosScraper(BaseScraper):
     name = "spitogatos"
     label = "spitogatos.gr"
-    interval = 1.2
+    # The site's bot protection (Imperva) blocks a client that asks too fast for too long: at 1.2 s per
+    # request a long search was blocked part-way, and the flagged token kept later runs blocked too.
+    # 3 s with a pause every 30 requests reads 40+ pages in a row without a block.
+    interval = 3.0
+    rest_every = 30
 
     def open(self) -> None:
         self.browser.bootstrap = self._bootstrap
         self._bootstrap()
 
-    def _bootstrap(self) -> None:
+    def _bootstrap(self, fresh: bool = False) -> None:
         def passed() -> bool:
             title = self.browser.title
             return bool(title) and "Pardon" not in title and "ERROR" not in title
 
         for attempt in range(3):
+            if fresh or attempt:
+                self.browser.clear_cookies("spitogatos.gr")
             try:
                 self.browser.goto(f"{BASE}/", ready=passed, timeout=40)
                 break
@@ -102,21 +115,33 @@ class SpitogatosScraper(BaseScraper):
             headers["Content-Type"] = "application/json"
             payload = json.dumps(body, ensure_ascii=False)
         transient = 0
+        fresh_token = False
         while True:
             self.browser.check_cancel()
             self.throttle()
             res = self.browser.fetch(url, method=method, headers=headers, body=payload)
             if res.ok:
                 try:
-                    return res.json()
+                    data = res.json()
+                    self.answered()
+                    return data
                 except ValueError:
                     pass  # the bot-protection page came back instead of JSON
             if res.status == 404:
+                self.answered()
                 return None
-            if res.status in (403, 429) or (res.ok and "Pardon" in res.text[:3000]):
+            challenged = res.status in (403, 429) or (res.ok and _is_challenge(res.text))
+            if challenged:
+                self.refused()
+                if not fresh_token:
+                    # First, a fresh bot-protection token: a flagged one keeps every request refused.
+                    fresh_token = True
+                    self.log.warning("spitogatos.gr refused %s (HTTP %s): starting over with fresh cookies", path, res.status)
+                    self._bootstrap(fresh=True)
+                    continue
                 if not self.wait_while_blocked():
                     raise SiteBlockedError("spitogatos.gr", details=f"HTTP {res.status} for {url}")
-                self._bootstrap()
+                self._bootstrap(fresh=True)
                 continue
             transient += 1
             self.log.warning("spitogatos.gr returned %s for %s (try %s)", res.status, path, transient)
@@ -126,19 +151,16 @@ class SpitogatosScraper(BaseScraper):
             self._bootstrap()
 
     def resolve_area(self, area: Area) -> Optional[int]:
-        """spitogatos geographyId for the area (or None)."""
-        for term, want_parent in [(area.name, area.city if area.city != area.name else None), (area.city, None)]:
-            if not term:
-                continue
+        """spitogatos geographyId for the area (or None). Places with the same name (Αμπελόκηποι in Athens
+        and in Thessaloniki) are told apart by the CRM county and city (``places.best_place``)."""
+        context = area_context(area)
+        for term in dict.fromkeys(t for t in (area.name, area.city) if t):
             items = self._api("/geographies/autocomplete", method="POST", body={"term": term}) or []
-            exact = [i for i in items if fold(i.get("name")) == fold(term)]
-            if want_parent:
-                in_parent = [i for i in exact if fold(want_parent) in fold((i.get("searchNames") or {}).get("parentName"))]
-                if in_parent:
-                    return int(in_parent[0]["geographyId"])
-            if exact:
-                exact.sort(key=lambda i: i.get("level") or 99)
-                return int(exact[0]["geographyId"])
+            best = best_place(items, term, context, name=lambda i: i.get("name"),
+                              parent=lambda i: f"{(i.get('searchNames') or {}).get('parentName') or ''} {i.get('fullName') or ''} {i.get('parentSlug') or ''}",
+                              tiebreak=lambda i: i.get("level") or 99)
+            if best:
+                return int(best["geographyId"])
         return None
 
     def _search_params(self, criteria: SearchCriteria, geography_id: int, offset: int) -> list[tuple[str, str]]:
@@ -158,7 +180,9 @@ class SpitogatosScraper(BaseScraper):
         if criteria.category != "land":
             params += [(k, v) for k, v in (("floorNumberLow", floor_token(criteria.floor_min, low=True)),
                                            ("floorNumberHigh", floor_token(criteria.floor_max, low=False))) if v]
-        uploaded = uploaded_after_token(criteria.posted_within_days)
+        # The site filters on the upload date only. To also see older ads that changed in the period
+        # (``include_changed``), the scan goes by last change instead and stops at the period's start.
+        uploaded = None if criteria.include_changed else uploaded_after_token(criteria.posted_within_days)
         if uploaded:
             params.append(("dateUploadedAfter", uploaded))
         params += [("sortBy", "datemodified"), ("sortOrder", "desc"), ("offset", str(offset))]
@@ -179,7 +203,7 @@ class SpitogatosScraper(BaseScraper):
                 self._search_area(criteria, area, geography_id, found, spitogatos_property_type)
                 if len(found) >= criteria.max_results:
                     break
-        except SiteBlockedError as err:
+        except (SiteBlockedError, SiteError) as err:
             if not found:
                 raise
             # Keep what was found before spitogatos.gr stopped answering.
@@ -212,7 +236,8 @@ class SpitogatosScraper(BaseScraper):
                         continue
                 if not floor_matches([spitogatos_floor(item.get("floorNumber"))], criteria):
                     continue
-                if not posted_matches(item.get("uploaded") or item.get("firstPublishDate"), criteria):
+                posted = item.get("modified") if criteria.include_changed else None
+                if not posted_matches(posted or item.get("uploaded") or item.get("firstPublishDate"), criteria):
                     continue
                 item["_area"] = area.model_dump()
                 found.setdefault(str(item["id"]), item)

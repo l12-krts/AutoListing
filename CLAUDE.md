@@ -12,17 +12,26 @@ Pipeline: **Scraping → Processing → Entry**, orchestrated by `backend/app/pi
 
 **Manual upload** (header button → `ManualUpload.tsx`, `POST /api/manual`, `pipeline.run_manual`): the user
 pastes xe.gr / spitogatos.gr ad links (`processing/links.py` parses them; `POST /api/manual/links` previews)
-and each ad is read and created straight away (job `kind: "manual"`). No search, no private filter, no
-duplicate checks (`submit_listing(check_ledger=False)`) and no review; the CRM location, office defaults and
-the owner contact (existing contact by phone linked via `DuplicateChecker.link_owner`) still apply. A link
-that cannot be read becomes a failed placeholder `Listing` (empty `property_type_label`, see `isUnreadAd`).
+and each ad is read and added straight away (job `kind: "manual"`). No search, no private filter and no
+review, but the same matching as a search (`pipeline._match_listing(check_area=False)`): an ad of a property
+the CRM already has updates that listing, and the same property pasted from both sites becomes one listing
+with both links (`mark_cross_site_duplicates`). The CRM location, office defaults and the owner contact
+apply as in a search. A link that cannot be read becomes a failed placeholder `Listing` (empty
+`property_type_label`, see `isUnreadAd`).
+
+**Bulk editor** (header button → `BulkEditor.tsx`, `/api/bulk/*`, `app/bulk.py`): finds CRM listings with the
+panel grid's own search (`EstateSvc::SearchRequest`), downloads them as .xlsx with chosen columns (openpyxl),
+and changes many at once: price, status, responsible agent, service agent, street find & replace, contact
+names, delete. See the hard rules below for how it may touch records.
 
 ```
 backend/app/
   browser.py        undetected-chromedriver session (hidden window, in-page fetch, crash restart)
   scrapers/         xe.py, spitogatos.py — return PRIVATE listings only (raw dicts)
+  bulk.py           bulk editor: CRM listing search, .xlsx export, preview + confirmed bulk changes
   processing/       links.py (pasted ad links → site + id), vocab.py (CRM ids/values), normalize.py (raw → models.Listing),
-                    defaults.py (office defaults for homes), enrich.py (CRM location match, "same
+                    places.py (same-name places told apart by county), defaults.py (office defaults for homes),
+                    enrich.py (CRM location match, "same
                     property" + merging the other site's twin), update.py (updating the CRM listing of the
                     same property), photos.py (perceptual hash), mapping.py (Listing → CRM payloads), names.py (+ greek_first_names.py:
                     owner name → Greek capitals + gender, the grammar/prompt for the name model)
@@ -78,14 +87,21 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
 * **Create** records; the only other change is the **update** of a listing of the same property
   (`processing/update.py`, any listing, also one the office entered by hand): the new price, fields still
   empty, tags it lacks (from the ad, never `raw.office_defaults`), links appended to the remarks, photos it
-  lacks (perceptual hash, `processing/photos.py`) and a history note. Never overwrite a value, never change
+  lacks (perceptual hash, `processing/photos.py`) and the map point in an empty Οδηγίες. Never overwrite a value, never change
   status/owner/contact. The payload is the CRM's own `ListingDetailsFull` record with only those keys
   changed (`UpdatePlan.changed`); the listing is read back and `unexpected_changes` stops all further updates
   in the run. The update is verified live only by `test_live_e2e.py` (step 4): run it after touching this.
-* Never delete a CRM record that AutoListing did not create (ledger rows with `action = 'created'`; rows
+* **The bulk editor is the one exception** (the office asked for it): it may change or delete any listing and
+  rename any contact, but only through `bulk.preview` → the user confirms the exact number of changes →
+  `bulk.apply` with that preview's token (one use). Listing edits go through the edit form's payload
+  (`update.form_payload` + agents) and are read back; anything else that changed stops the batch. Every
+  change goes into the ledger's `bulk_changes` table with the value before. Dry run is respected. Searches
+  and uploads refuse to start while a batch runs. Status / agents use the panel's own mass methods.
+* Outside the bulk editor: never delete a CRM record that AutoListing did not create (ledger rows with `action = 'created'`; rows
   with `action = 'updated'` are never deleted). `delete_created` re-reads the listing by code and refuses if
   the ID differs, and keeps a contact that has other listings.
-* Existing contacts found by phone are **linked, never modified**. One contact per owner: the entry step
+* Existing contacts found by phone (then by e-mail: the CRM refuses a second contact with the same e-mail
+  too, `enrich.owner_keys`) are **linked, never modified**. One contact per owner: the entry step
   reuses the contact it created for the owner's earlier listing in the run and looks the phone up again just
   before creating one (`pipeline._owner_contact`); the CRM refuses a second contact with the same phone.
 * New contacts follow the office's naming (`mapping.contact_name`), "@" = not contacted yet, capitals
@@ -97,9 +113,10 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
 * `ExternalUrl` stays empty (it is the public "presentation page" link). The source ad goes into
   `EntrustCust.Comments` (Στοιχεία Ανάθεσης → Παρατηρήσεις): the ad's creation date (DD/MM/YYYY), the
   bare URL, the same property's ad on the other site (`Listing.other_urls`), then the ad's description
-  (line breaks as double spaces) and `lat, lng` (`mapping.entrust_remarks`). The CRM `Description` field stays
-  empty; the description goes only into Παρατηρήσεις. The internal note
-  (`AddListingUserNoteToHistory`, `UserNoteID` 99) also carries the link plus the owner's details.
+  (line breaks as double spaces) (`mapping.entrust_remarks`). The map point `lat, lng` goes into
+  `EntrustCust.Instructions` (Στοιχεία Ανάθεσης → Οδηγίες, `mapping.map_point`); an update adds it only when
+  Οδηγίες is empty and something else changes. The CRM `Description` field stays empty; the description goes
+  only into Παρατηρήσεις. The internal history note is off (`crm.add_listing_note` does nothing).
 * Every live creation consumes a listing code (`Globalcounter`). Don't run live tests casually.
 * Never commit credentials. They live in `~/.autolisting/settings.json`, env vars or `backend/.env`.
 * Fixtures must stay anonymised (fake names/phones/e-mails, no real street numbers).
@@ -111,7 +128,19 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
 * Create listing: `AdminSvc::UpdateListing` with `ID: -1`; payload shape in `processing/mapping.py`
   (mirrors the CRM form exactly). `ListingCode` = `Fetchautolistingcode.Globalcounter + 1`; the server
   increments the counter.
-* Read listing: `EstateSvc::ListingDetailsFull&id=<ListingCode>` (by **code**, not ID).
+* Read listing: `EstateSvc::ListingDetailsFull&id=<ListingCode>` (by **code**, not ID). It reads some fields
+  under other names than the form saves them: `StreetGR`/`StreetUK` (form `Street_EL`/`Street_EN`),
+  `Itemtypeid`, `Listingtypeid` (form `ItemTypeID`, `ListingTypeID`); use `update.read_key` / `enrich.field`.
+  It has no agents: `AdminSvc::GetListingAgentInfo&id=<ID>` (saving without them would clear them). An
+  update posts `update.form_payload(detail, agents)`, never the raw record.
+* Listing search (the panel grid): `EstateSvc::SearchRequest&status=-1` with `ListingTypeID`, `RegionID`…
+  `DistrictID` or the lists `Regions/Counties/Cities/Districts`, `SpecificStatuses`, `PriceFrom/To`,
+  `SizeFrom/To`, `AgentID`, `FromDate/ToDate`, `Address`, `Offset`, `Limit` → `{Listings, TotalCount,
+  HasMore}`. Rows have `CustName`, `CustMobile`, `CustID`, `OwnerID`, `ListingAddress`, `Statusid`. Used to find
+  the same property in the city (`DuplicateChecker._area_target`) and by the bulk editor.
+* Mass methods (bulk editor only): `UpdateMassListingStatus {NewStatusID, ListingIDs}`,
+  `TransferListingOwnership {Listings, ToUserID}` (Υπεύθυνος), `MassServiceAgentUpdate {Listings, ToUserID}`;
+  `AdminSvc::GetAgents` lists agents. Status names: `bulk.STATUSES`.
 * Map: `Latitudereal/Longitudereal` = exact point (set only when the site gives an exact address);
   `Latitude/Longitude` = public point (Σημείο Δημόσιας Προβολής) and `Distance` = its circle radius in
   **km** (the form does `radius = 1000 * Distance`). We send a 200 m circle (`"0.2"`) whose centre is the
@@ -120,8 +149,9 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
 * Owner link: `EntrustCust: {Entrusmentid: -1, Listingid: -1, Customerid, Availability: 0, Comments}`.
   `Comments` is the "Παρατηρήσεις" box of the Στοιχεία Ανάθεσης tab (the CRM form itself only sends it when
   an existing listing is saved).
-* Contacts: `SearchCustomerForListing` (by phone), `UpdateCustomer` (`Customerid: -1` creates,
-  `Status: 3` deletes), `CustomerDetails&id=` for the full record.
+* Contacts: `SearchCustomerForListing` (by phone or e-mail), `UpdateCustomer` (`Customerid: -1` creates,
+  `Status: 3` deletes; the bulk editor saves the `CustomerDetails` record back with only the names changed),
+  `CustomerDetails&id=` for the full record (`GetCustomerInfoByID` has no `SalutationID`).
 * Photos: multipart `POST /admin/upload?listingid=<ID>` field `file`. Notes: `FetchNotes&listingid=`.
 * Delete listing: `DeleteListings {Listings: [{ID, ListingCode, Statusid: 3}]}`.
 * Status 10 = Ιδιωτικό-Εμπιστευτικό (Διαθέσιμο). Lead source 20 = Χρυσή Ευκαιρία (xe), 30 = Spitogatos.
@@ -150,9 +180,12 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   `"john adams"` → `{"name": "JOHN", "lastname": "ADAMS", "gender": "male"}`. The JSON the model writes
   starts with `"greek": true|false`; `names.forced_origin` fixes it when the words settle it (a word that
   cannot be Greek like "adams", "Sophie", "Ivanova" → foreign; Greek letters, -ou/-opoulos/-idis/-akis, or
-  a listed Greek first name with no surname → Greek). Without the model (or if it fails)
-  `names.rule_based` keeps the old capitals (Greeklish stays Latin) and the job warns, except for names
-  that are surely foreign (they are meant to stay Latin). `tests/test_names.py::test_real_model` runs the real
+  a listed Greek first name with no surname, or a Greek surname ending even after a foreign-looking first
+  name → Greek). Without the model (or if it fails) `names.rule_based` writes a Greek owner's name in Greek
+  with the most likely spelling (`names.to_greek`: never a Greek first name with a Latin surname) and the job
+  warns that it was spelled letter by letter. A first name not in the list gets its gender from how Greek
+  names end (`names.guess_gender`: ΒΙΚΥ, ΜΑΡΓΙΕΤΤΑ → female, ΑΠΟΣΤΟΛΗΣ → male, then the surname: ΜΗΤΣΟΤΑΚΗ →
+  female), overriding the model's guess. `tests/test_names.py::test_real_model` runs the real
   model when `AUTOLISTING_NAME_MODEL=<path to the .gguf>` is set.
 * The `Listing` format (fields, amenities, where each value comes from, how it maps to the CRM) is in
   `docs/LISTING_FORMAT.md`. Keep it in sync with `models.py`; `tests/test_listing_format_doc.py` fails when a
@@ -219,6 +252,18 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   `dateUploadedAfter` = `24hours|3days|1week|1month|3months|6months|1year` (a date gives 422) and
   `floorNumberLow/High` = `basement|ground_floor|1…10|15|20…`. Sorted by `datemodified` (≥ `uploaded`),
   which lets date-limited searches stop early.
+* **Pacing on spitogatos**: `interval = 3` s and a 20–35 s rest every 30 requests (`ScraperBase.rest_every`);
+  at 1.2 s long searches were refused ("asked us to slow down") and the flagged Reese84 token stayed in the
+  Chrome profile, so every later search failed too. On a refusal the site's cookies are cleared and the
+  challenge passed again (`_bootstrap(fresh=True)`) before waiting; the waits budget recovers after 15
+  answers in a row; a search that is stopped keeps what it found.
+* **Same-name places**: an `Area` carries its CRM `county`; `places.best_place` picks the site's place whose
+  parents share it (Αμπελόκηποι Αθήνας 6002 vs Θεσσαλονίκης 2901 on spitogatos; "Αμπελόκηποι, Αθήνα" vs the
+  plain "…, Ελλάδα" row on xe). Saved areas without a county get it from the CRM at search start. The ad's
+  `location.context` (its wider places) does the same in `LocationResolver`.
+* **Older ads that changed** (`SearchCriteria.include_changed`, on by default): ads created before the period
+  but changed in it are read too and kept only when they update a CRM listing (`Listing.older_ad`); on
+  spitogatos the scan then goes by last change instead of `dateUploadedAfter`.
 * Private ads are 2–5% of all ads and sorted last, so searches scan every page. That is expected.
 
 ## Frontend conventions
@@ -226,6 +271,8 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
 * HeroUI **v3** (compound components: `Card.Header`, `Modal.Backdrop/Container/Dialog`, …). Use default
   HeroUI styling. No custom component CSS, no glassmorphism (never `variant="blur"` backdrops). Layout
   with Tailwind utility classes only. Animations with `motion/react`.
+* `ComboBox.InputGroup` renders the input inside its **last** child, the trigger: keep `<ComboBox.Trigger>`
+  last and put a spinner inside it, never swap it out (the input remounts and loses focus while typing).
 * All API access goes through `src/lib/api.ts`. Live job state comes from SSE in `src/hooks/useJob.ts`.
 * Errors → `useApp().showError(err)` → `ErrorDialog` (with "Copy error"). Warnings → toasts.
 * **Two languages.** UI text is English in the code, wrapped in `t("…")` / `tn(n, one, many)` from

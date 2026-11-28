@@ -15,6 +15,20 @@ LOCATIONS = {
 }
 
 
+# ListingDetailsFull reads some fields under other names than the edit form saves them with.
+_READ_NAMES = {"Street_EL": "StreetGR", "Street_EN": "StreetUK", "ItemTypeID": "Itemtypeid", "ListingTypeID": "Listingtypeid"}
+AGENT_KEYS = ("ServiceAgent", "PhotosAgent", "EntrustOrderAgent", "VideoAgent")
+
+
+def as_details(payload: dict) -> dict:
+    """A saved UpdateListing payload as ListingDetailsFull reads it back: renamed fields, no agents
+    (GetListingAgentInfo has them), the owner links as a list."""
+    out = {_READ_NAMES.get(k, k): copy.deepcopy(v) for k, v in payload.items() if k not in AGENT_KEYS}
+    if isinstance(out.get("EntrustCust"), dict):
+        out["EntrustCust"] = [out["EntrustCust"]]
+    return out
+
+
 class FakeCRM:
     def __init__(self, customers=None, customer_listings=None):
         self.user_id = 115
@@ -26,7 +40,10 @@ class FakeCRM:
         self.deleted_customers: list[int] = []
         self.base_url = "https://crm.example"
         self.photos: dict[int, list[str]] = {}  # listing id -> photo addresses
+        self.agents: dict[int, dict] = {}  # listing id -> GetListingAgentInfo
         self.files: dict[str, bytes] = {}  # photo address -> content
+        self.contacts: dict[int, dict] = {}  # customer id -> CustomerDetails record (bulk editor)
+        self.grid: dict[str, dict] = {}  # code -> fields only the listings grid (SearchRequest) has
 
     def login(self):
         return {"User": "admin", "UserID": 115}
@@ -66,18 +83,77 @@ class FakeCRM:
         code = payload["ListingCode"] or str(self.counter)
         listing_id = 600000 + self.counter
         entrust = {**(payload.get("EntrustCust") or {}), "Entrusmentid": 900000 + self.counter, "Listingid": listing_id}
-        # Read back like ListingDetailsFull: the form's fields, with the owner links as a list.
-        self.listings[code] = {**copy.deepcopy(payload), "ID": listing_id, "ListingCode": code, "EntrustCust": [entrust]}
+        self.listings[code] = as_details({**payload, "ID": listing_id, "ListingCode": code, "EntrustCust": entrust})
+        self.agents[listing_id] = {k: payload.get(k) for k in AGENT_KEYS}
         return {"ID": listing_id, "ListingCode": code}
 
     def update_listing(self, payload):
         self.calls.append(("update_listing", payload))
         code = str(payload["ListingCode"])
         assert self.listings[code]["ID"] == payload["ID"]
-        saved = copy.deepcopy(payload)
-        saved["EntrustCust"] = [payload["EntrustCust"]] if "EntrustCust" in payload else self.listings[code].get("EntrustCust")
+        # Like the CRM: the payload replaces the record (a field left out is emptied), agents included.
+        saved = as_details(payload)
+        if "EntrustCust" not in payload:
+            saved["EntrustCust"] = self.listings[code].get("EntrustCust")
         self.listings[code] = saved
+        self.agents[payload["ID"]] = {k: payload.get(k) for k in AGENT_KEYS}
         return {"ID": payload["ID"], "ListingCode": code}
+
+    def listing_agent_info(self, listing_id):
+        return copy.deepcopy(self.agents.get(listing_id, {}))
+
+    def search_listings(self, filters, offset=0, limit=100, status=-1):
+        self.calls.append(("search_listings", filters))
+        rows = []
+        for record in self.listings.values():
+            size = float(record.get("Size") or 0)
+            if filters.get("CityID") and record.get("CityID") != filters["CityID"]:
+                continue
+            if filters.get("ListingTypeID") and record.get("Listingtypeid") != filters["ListingTypeID"]:
+                continue
+            if not (filters.get("SizeFrom", 0) <= size <= filters.get("SizeTo", 10 ** 9)):
+                continue
+            row = {k: v for k, v in record.items() if k != "EntrustCust"}
+            row["ListingCityID"], row["ListingDistrictID"] = record.get("CityID"), record.get("DistrictID")
+            rows.append(row)
+        return rows[offset:offset + limit]
+
+    def search_listings_page(self, filters, offset=0, limit=100, status=-1):
+        self.calls.append(("search_listings_page", filters))
+        rows = [{**{k: v for k, v in r.items() if k != "EntrustCust"}, **self.grid.get(code, {})}
+                for code, r in self.listings.items()]
+        if filters.get("SpecificStatuses"):
+            rows = [r for r in rows if r.get("Statusid") in filters["SpecificStatuses"]]
+        page = rows[offset:offset + limit]
+        return {"Listings": page, "TotalCount": len(rows), "HasMore": offset + limit < len(rows)}
+
+    def ensure_login(self):
+        pass
+
+    def call(self, method, data=None, http="POST", params=None, retries=2):
+        self.calls.append((method, data))
+        by_id = {r["ID"]: r for r in self.listings.values()}
+        if method == "AdminSvc::GetAgents":
+            return [{"UserID": 115, "Name": "AUTOLISTING "}, {"UserID": 150, "Name": "ΚΑΡΑΤΑΣΙΟΣ "}]
+        if method == "AdminSvc::UpdateMassListingStatus":
+            for i in data["ListingIDs"]:
+                by_id[i]["Statusid"] = data["NewStatusID"]
+            return {}
+        if method == "AdminSvc::TransferListingOwnership":
+            for i in data["Listings"]:
+                by_id[i]["OwnerID"] = data["ToUserID"]
+            return {}
+        if method == "AdminSvc::MassServiceAgentUpdate":
+            for i in data["Listings"]:
+                self.agents.setdefault(i, {})["ServiceAgent"] = data["ToUserID"]
+            return {"ListingsUpdated": len(data["Listings"])}
+        if method == "AdminSvc::CustomerDetails":
+            record = self.contacts.get(int(params["id"]))
+            return [copy.deepcopy(record)] if record else []
+        if method == "AdminSvc::UpdateCustomer":
+            self.contacts[data["Customerid"]] = copy.deepcopy(data)
+            return {"ID": data["Customerid"]}
+        raise NotImplementedError(method)
 
     def listing_photos(self, listing_id):
         return [{"ID": i, "Url": url} for i, url in enumerate(self.photos.get(listing_id, []))]
@@ -119,4 +195,4 @@ def crm_record(listing, code="24000", listing_id=1, customer_id=77, remarks=None
     payload = listing_payload(listing, owner_user_id=115, listing_code=code, customer_id=customer_id)
     entrust = {**payload["EntrustCust"], "Entrusmentid": 4242, "Listingid": listing_id,
                "Comments": entrust_remarks(listing) if remarks is None else remarks}
-    return {**payload, "ID": listing_id, "ListingCode": code, "EntrustCust": [entrust]}
+    return as_details({**payload, "ID": listing_id, "ListingCode": code, "EntrustCust": entrust})

@@ -26,6 +26,9 @@ class Area(BaseModel):
     label: str  # e.g. "Χαλάνδρι" or "Άνω Χαλάνδρι (Χαλάνδρι)"
     name: str  # the most specific place name, e.g. "Άνω Χαλάνδρι"
     city: Optional[str] = None  # city / municipality name, e.g. "Χαλάνδρι"
+    # The CRM county ("Αττική - Αθήνα Κέντρο"): tells apart places with the same name in different
+    # parts of Greece (Αμπελόκηποι in Athens and in Thessaloniki).
+    county: Optional[str] = None
     crm_location_id: Optional[int] = None
     region_id: Optional[int] = None
     county_id: Optional[int] = None
@@ -51,6 +54,9 @@ class SearchCriteria(BaseModel):
     floor_max: Optional[int] = Field(default=None, ge=-1, le=12)
     # Only ads created on the site in the last N days.
     posted_within_days: Optional[int] = Field(default=None, ge=1, le=365)
+    # With an "ad posted" period: also read older ads that changed in it (new price, details, re-posted),
+    # to update the CRM listings of their properties. Older ads that are not in the CRM are left out.
+    include_changed: bool = True
     sources: list[Source] = Field(default_factory=lambda: ["xe", "spitogatos"])
     # Stop collecting once this many private listings were found per site (keeps runs short).
     max_results: int = Field(default=100, ge=1, le=500)
@@ -81,6 +87,9 @@ class Location(BaseModel):
     lat: Optional[float] = None
     lng: Optional[float] = None
     exact: bool = False
+    # The wider places the site puts the ad in ("Αττική, Αθήνα - Κέντρο"): which of several CRM places with
+    # the same name the ad is in (see ``places.context_score``).
+    context: Optional[str] = None
 
 
 class CRMMatch(BaseModel):
@@ -163,6 +172,9 @@ class Listing(BaseModel):
     location: Location = Field(default_factory=Location)
 
     created_at: Optional[str] = None  # ISO date (YYYY-MM-DD) the ad was first created on the site
+    # Created before the search's "ad posted" period but changed (price, details, re-published) inside
+    # it: kept only when it is the property of a CRM listing, which it then updates.
+    older_ad: bool = False
     published_at: Optional[str] = None
     updated_at: Optional[str] = None
 

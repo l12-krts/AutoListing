@@ -35,7 +35,7 @@ def test_submit_creates_contact_listing_note_and_photos(tmp_path, ready):
 
     kinds = [c[0] for c in crm.calls]
     # the phone is looked up once more just before the contact is created
-    assert kinds[:4] == ["find_customers", "create_customer", "create_listing", "add_listing_note"]
+    assert kinds[:5] == ["find_customers", "find_customers", "create_customer", "create_listing", "add_listing_note"]  # phone, e-mail
     assert kinds.count("upload_photo") == 3
     payload = next(c[1] for c in crm.calls if c[0] == "create_listing")
     assert payload["Statusid"] == 10 and payload["ListingCode"] == "25589"
@@ -130,19 +130,17 @@ def _fake_scraper(raws: dict):
     return FakeScraper
 
 
-def test_manual_upload_skips_every_duplicate_check(tmp_path, monkeypatch, xe_raw, spitogatos_raw):
+def test_manual_upload_updates_the_same_property_instead_of_adding_it_twice(tmp_path, monkeypatch, xe_raw,
+                                                                            spitogatos_raw):
     from app.processing.links import parse_links
 
     xe_chalandri, xe_melissia = xe_raw
     spitogatos = spitogatos_raw[0]  # 102 m², 389.000 €, owner 6900000000
-    crm = FakeCRM(
-        customers={"6900000000": [{"Customerid": 77, "Lastname": "ΠΑΠΑΣ", "Firstname": "ΝΙΚΟΣ"}]},
-        # A search would skip the spitogatos ad: its owner already has this property in the CRM.
-        customer_listings={77: [{"ID": 1, "ListingCode": "24000", "Size": 102, "CurrentPrice": 389000,
-                                 "ListingTypeDescription": "Πώληση"}]},
-    )
+    crm = FakeCRM(customers={"6900000000": [{"Customerid": 77, "Lastname": "ΠΑΠΑΣ", "Firstname": "ΝΙΚΟΣ"}]})
+    # The spitogatos ad was added once before (code 25000); the CRM still has it at a higher price.
+    earlier = normalize("spitogatos", spitogatos)
+    crm.listings["25000"] = {**crm_record(earlier, code="25000"), "CurrentPrice": 420000.0}
     ledger = Ledger(tmp_path / "l.db")
-    # ... and it was added once before.
     row = ledger.start(uid="spitogatos:19781355", source="spitogatos", source_url="u", summary="s", owner="o",
                        job_id="old", test_run=False)
     ledger.update(row, crm_listing_id=1, crm_listing_code="25000", status="submitted")
@@ -166,8 +164,9 @@ def test_manual_upload_skips_every_duplicate_check(tmp_path, monkeypatch, xe_raw
 
     assert job.state == "done"
     by_uid = {l.uid: l for l in job.listings.values()}
-    added = by_uid["spitogatos:19781355"]
-    assert added.status == "submitted" and added.crm.customer_id == 77  # existing contact linked
+    updated = by_uid["spitogatos:19781355"]
+    assert updated.status == "updated" and updated.crm.listing_code == "25000"
+    assert crm.listings["25000"]["CurrentPrice"] == 389000
     assert by_uid[f"xe:{xe_chalandri['summary']['id']}"].status == "submitted"
     gone = by_uid["spitogatos:12345678"]
     assert gone.status == "failed" and "no longer" in en(gone.status_reason)
@@ -175,10 +174,11 @@ def test_manual_upload_skips_every_duplicate_check(tmp_path, monkeypatch, xe_raw
     assert melissia.status == "failed" and "CRM location" in en(melissia.status_reason)
 
     kinds = [c[0] for c in crm.calls]
-    assert kinds.count("create_listing") == 2 and "create_customer" not in kinds
-    assert job.summary == {"links": 4, "read": 3, "created": 2, "failed": 2, "dry_run": False}
-    assert [s["status"] for s in job.steps.values()] == ["done", "done", "warning", "warning", "done"]
-    assert len([r for r in ledger.list() if r["uid"] == "spitogatos:19781355"]) == 2
+    assert kinds.count("create_listing") == 1 and kinds.count("update_listing") == 1
+    assert job.summary["created"] == 1 and job.summary["updated"] == 1
+    assert job.summary["failed"] == 2 and job.summary["read"] == 3
+    statuses = [r["status"] for r in ledger.list() if r["uid"] == "spitogatos:19781355"]
+    assert len(statuses) == 2  # the earlier creation and this update
 
 
 def test_manual_upload_needs_a_link():

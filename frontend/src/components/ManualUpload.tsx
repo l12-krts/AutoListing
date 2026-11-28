@@ -57,7 +57,7 @@ export function ManualUpload({ text, onTextChange, onStart, onBack, busy }: Prop
         <Card.Header>
           <Card.Title>{t("Manual upload")}</Card.Title>
           <Card.Description>
-            {t("Paste links to xe.gr or spitogatos.gr ads. Each ad is read and added to your CRM straight away, without duplicate checks or a review step.")}
+            {t("Paste links to xe.gr or spitogatos.gr ads. Each ad is read and added to your CRM straight away, without a review step. A property the CRM already has is updated instead of added twice.")}
           </Card.Description>
         </Card.Header>
         <Card.Content className="flex flex-col gap-4">

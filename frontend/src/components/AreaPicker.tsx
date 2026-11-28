@@ -83,7 +83,9 @@ export function AreaPicker({ value, onChange }: Props) {
         <Label>{t("Areas")}</Label>
         <ComboBox.InputGroup>
           <Input placeholder={t("Type an area, e.g. Χαλάνδρι, Κηφισιά, Άνω Πατήσια…")} />
-          {loading ? <Spinner size="sm" className="mr-2" /> : <ComboBox.Trigger />}
+          {/* The trigger must stay the last child: InputGroup renders the input inside it, so swapping it for
+              a spinner while searching remounted the input and the typing field lost focus. */}
+          <ComboBox.Trigger>{loading ? <Spinner size="sm" /> : undefined}</ComboBox.Trigger>
         </ComboBox.InputGroup>
         <ComboBox.Popover>
           <ListBox renderEmptyState={() => <EmptyState>{loading ? t("Searching…") : t("No matching area")}</EmptyState>}>
@@ -109,6 +111,7 @@ export function AreaPicker({ value, onChange }: Props) {
               <Tag id={areaKey(area)} textValue={area.label}>
                 <MapPin className="size-3.5" />
                 {area.label}
+                {area.county ? <span className="text-xs text-muted">{area.county}</span> : null}
                 <Tag.RemoveButton />
               </Tag>
             )}

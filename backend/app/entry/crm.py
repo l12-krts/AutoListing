@@ -74,6 +74,14 @@ class CRMClient:
             log.info("Signed in to the CRM as %s (user id %s)", self.user_name, self.user_id)
             return info
 
+    def clone(self) -> "CRMClient":
+        """Another client on the same signed-in session (its own connection and lock), for reading in parallel."""
+        other = CRMClient(self.base_url, self.username, self.password, timeout=self._client.timeout.read or 45.0)
+        other._client.cookies = httpx.Cookies(self._client.cookies)
+        other._logged_in = self._logged_in
+        other.user_id, other.user_name = self.user_id, self.user_name
+        return other
+
     def ensure_login(self) -> None:
         if not self._logged_in:
             self.login()
@@ -139,6 +147,25 @@ class CRMClient:
     def customer_listings(self, customer_id: int) -> list[dict]:
         self.ensure_login()
         return self.call("AdminSvc::GetListingsByCustomer", http="GET", params={"id": str(customer_id)}) or []
+
+    def search_listings(self, filters: dict, offset: int = 0, limit: int = 100, status: int = -1) -> list[dict]:
+        """The CRM's own listing search (the panel's listings grid, ``EstateSvc::SearchRequest``), read-only.
+        ``filters`` uses the grid's names: ListingTypeID, RegionID, CountyID, CityID, DistrictID, SizeFrom,
+        SizeTo, PriceFrom, PriceTo, SpecificItemTypes, Phones, Address, FromDate, ToDate, AgentID, …"""
+        return self.search_listings_page(filters, offset, limit, status).get("Listings") or []
+
+    def search_listings_page(self, filters: dict, offset: int = 0, limit: int = 100, status: int = -1) -> dict:
+        """One page of ``search_listings``: {"Listings": [...], "TotalCount": n, "HasMore": bool}."""
+        self.ensure_login()
+        payload = {"IncludeTags": True, "DateKind": 0, "PortalID": 0, "SpecificStatuses": None,
+                   **{k: v for k, v in filters.items() if v not in (None, "", [])}, "Offset": offset, "Limit": limit}
+        return self.call("EstateSvc::SearchRequest", payload, params={"status": str(status)}) or {}
+
+    def listing_agent_info(self, listing_id: int) -> dict:
+        """The listing's agents (ServiceAgent, PhotosAgent, EntrustOrderAgent, VideoAgent…), as the edit
+        form loads them before saving."""
+        self.ensure_login()
+        return self.call("AdminSvc::GetListingAgentInfo", http="GET", params={"id": str(listing_id)}) or {}
 
     def next_listing_code(self) -> Optional[str]:
         """Next automatic listing code, computed exactly like the CRM's own form does."""

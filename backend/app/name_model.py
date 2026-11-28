@@ -211,6 +211,9 @@ class NameModel:
         if self.is_ready():
             try:
                 result = self.ask(first, last)
+                if result.first and result.first.split()[0] not in names.GENDER and not result.foreign:
+                    # a first name the list does not know: how Greek names end beats the model's guess
+                    result.gender = names.guess_gender(result.first, result.last) or result.gender
                 log.info("Name model: %r → %s", " ".join(first + last), result.as_json())
                 return result
             except Exception as exc:  # noqa: BLE001

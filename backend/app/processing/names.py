@@ -6,8 +6,9 @@ Owners often type their name in Greeklish ("georgios ioannou"). A small local la
 Greek spellings of the letters it was given, ΙΔΙΩΤΗΣ for a missing or abbreviated surname, and a common
 first name only as listed in ``greek_first_names`` (with its gender). A person who is not Greek ("john adams")
 keeps the name in Latin capitals (JOHN ADAMS); the model says which it is, unless the words settle it
-(``forced_origin``). Without the model, ``rule_based`` keeps the old behaviour (capitals of what the ad says,
-so Greeklish stays Latin) and still uses the first-name list for Greek owners.
+(``forced_origin``). Without the model, ``rule_based`` writes a Greek owner's name in Greek with the most likely
+spelling (``to_greek``), so a contact is never half Greek and half Latin. The gender of a first name that is
+not listed comes from how Greek names end (``guess_gender``).
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ PRIVATE_OWNER = "ΙΔΙΩΤΗΣ"  # surname of a contact whose surname we don't 
 # Greeklish letter groups → the Greek spellings they can stand for (longest groups are tried too).
 UNITS: dict[str, tuple[str, ...]] = {
     "th": ("Θ",), "ch": ("Χ",), "kh": ("Χ",), "ph": ("Φ",), "ps": ("Ψ",), "ks": ("Ξ",), "ts": ("ΤΣ",),
-    "tz": ("ΤΖ",), "ou": ("ΟΥ",), "ei": ("ΕΙ", "Ι", "Η"), "oi": ("ΟΙ", "Ι"), "ai": ("ΑΙ", "Ε"),
+    "tz": ("ΤΖ",), "ck": ("Κ",), "ou": ("ΟΥ",), "ei": ("ΕΙ", "Ι", "Η"), "oi": ("ΟΙ", "Ι"), "ai": ("ΑΙ", "Ε"),
     "av": ("ΑΥ", "ΑΒ"), "af": ("ΑΥ", "ΑΦ"), "ev": ("ΕΥ", "ΕΒ"), "ef": ("ΕΥ", "ΕΦ"), "mp": ("ΜΠ",),
     "nt": ("ΝΤ",), "mb": ("ΜΠ", "ΜΒ"), "gk": ("ΓΚ",), "gg": ("ΓΓ",), "ng": ("ΓΓ", "ΝΓ"), "nk": ("ΓΚ", "ΝΚ"),
     "a": ("Α",), "b": ("Β", "ΜΠ"), "c": ("Κ",), "d": ("Δ", "ΝΤ"), "e": ("Ε", "ΑΙ"), "f": ("Φ",),
@@ -47,7 +48,7 @@ STARTS = {"b": "ΜΠ"}
 # Surname prefixes put before a first-name stem: ΠΑΠΑ-ΓΕΩΡΓΙΟΥ, ΧΑΤΖΗ-ΔΗΜΗΤΡΙΟΥ, ΚΑΡΑ-ΓΙΑΝΝΗΣ.
 SURNAME_PREFIXES = {"papa": "ΠΑΠΑ", "chatzi": "ΧΑΤΖΗ", "hatzi": "ΧΑΤΖΗ", "xatzi": "ΧΑΤΖΗ", "kara": "ΚΑΡΑ"}
 # Letter pairs that are never two separate Greek letters ("th" is Θ, never ΤΗ).
-WHOLE = {"th", "ch", "kh", "ph", "ps", "ks", "ts", "tz", "ou"}
+WHOLE = {"th", "ch", "kh", "ph", "ps", "ks", "ts", "tz", "ck", "ou"}
 _LATIN_UNITS = sorted(UNITS, key=len, reverse=True)
 _GREEK = re.compile(r"[Α-Ωα-ωΆ-Ώά-ώϊϋΐΰ]")
 
@@ -212,8 +213,11 @@ def looks_foreign(word: str) -> bool:
     return not (w[-1] in "snr" and w[-2] in vowels)
 
 
-# Surname endings that only Greek names have: Petrou, Papadopoulos, Kyriakidis, Papadakis.
-GREEK_SURNAME_ENDINGS = ("ou", "opoulos", "opoulou", "idis", "idou", "iadis", "akis", "akos", "atos", "oglou")
+# Surname endings that only Greek names have: Petrou, Papadopoulos, Kyriakidis, Papadakis, Mitsotaki.
+GREEK_SURNAME_ENDINGS = ("ou", "opoulos", "opoulou", "idis", "idhs", "idou", "iadis", "akis", "akhs", "aki",
+                         "akh", "akos", "atos", "oglou")
+# Endings of Greeklish names that are Greek unless something says otherwise: Euaggelos, Apostolis, Margietta.
+GREEK_NAME_ENDINGS = ("os", "is", "hs", "ou", "oula", "itsa", "ia", "ina", "etta", "ikh", "iki")
 
 
 def forced_origin(first: list[str], last: list[str]) -> Optional[bool]:
@@ -223,13 +227,19 @@ def forced_origin(first: list[str], last: list[str]) -> Optional[bool]:
     words = first + last
     if any(map(is_greek, words)):
         return True
+    if any(_lower(w).endswith(GREEK_SURNAME_ENDINGS) for w in last):  # "Effie Mitsotaki": the surname settles it
+        return True
     if any(map(looks_foreign, words)):
         return False
-    if any(strip_accents(w).lower().endswith(GREEK_SURNAME_ENDINGS) for w in last):
-        return True
     if not last and any(map(first_name_choices, first)):  # "Anna P": nothing says she is not Greek
         return True
+    if not last or any(_lower(w).endswith(GREEK_NAME_ENDINGS) for w in words):
+        return True  # "Margietta", "Euaggelos Zervas": nothing foreign, and the ad is on a Greek site
     return None
+
+
+def _lower(word: str) -> str:
+    return strip_accents(word).lower().strip(".-'")
 
 
 # -- what the model is asked, and what it may answer ------------------------------------
@@ -332,16 +342,89 @@ def parse_answer(text: str) -> OwnerName:
 
 
 def rule_based(first: list[str], last: list[str]) -> OwnerName:
-    """Without the model: capitals of what the ad says (Greeklish stays Latin), listed first names in Greek
-    unless the person is surely not Greek."""
+    """Without the model: a Greek owner's name in Greek (listed first names as listed, other Greeklish words
+    letter by letter, ``to_greek``), a person who is surely not Greek in Latin capitals."""
     first = [w for w in first if not is_initial(w)]
     last = [w for w in last if not is_short_surname(w)]
     foreign = forced_origin(first, last) is False
     names = []
     for word in first:
         choices = () if foreign else first_name_choices(word)
-        names.append(choices[0] if choices else caps(word))
-    surname = caps(" ".join(last))
-    genders = {GENDER[c] for c in first_name_choices(first[0])} if first else set()
-    return OwnerName(first=" ".join(names) or None, last=surname or PRIVATE_OWNER,
-                     gender=genders.pop() if len(genders) == 1 else None, source="rules", foreign=foreign)
+        names.append(choices[0] if choices else caps(word) if foreign else to_greek(word))
+    surname = " ".join(caps(w) if foreign else to_greek(w, surname=True) for w in last)
+    first_name = " ".join(names) or None
+    listed = {GENDER[c] for c in first_name_choices(first[0])} if first else set()
+    gender = listed.pop() if len(listed) == 1 else None if foreign else guess_gender(first_name, surname)
+    return OwnerName(first=first_name, last=surname or PRIVATE_OWNER, gender=gender, source="rules",
+                     foreign=foreign)
+
+
+# -- without the model: one Greek spelling, and the gender from how Greek names end ----------
+
+def to_greek(word: str, surname: bool = False) -> str:
+    """The most likely Greek spelling of a Greeklish word ("Ioannou" → ΙΩΑΝΝΟΥ, "Zervas" → ΖΕΡΒΑΣ,
+    "Mitsotakh" → ΜΙΤΣΟΤΑΚΗ). A surname built on a first name keeps its spelling (ΘΕΟΔΩΡ-ΟΥ). Greek words
+    are only put in capitals."""
+    if is_greek(word):
+        return caps(word)
+    latin = "".join(c for c in strip_accents(word).lower() if c.isalpha() or c in "8-")
+    if not latin:
+        return caps(word)
+    if "-" in latin:
+        return "-".join(to_greek(part, surname) for part in latin.split("-") if part)
+    if len(latin) > 2 and latin[-1] == "h" and latin[-2] not in "aeiouy":  # "Mitsotakh": a final "h" is Η
+        return to_greek(latin[:-1], surname) + "Η"
+    head, start = "", 0
+    if surname:
+        stems = surname_stems(latin)
+        if stems:
+            head, start = stems[0]
+    elif first_name_choices(latin):
+        return first_name_choices(latin)[0]
+    return head + _spell(latin, start)
+
+
+def _spell(word: str, start: int) -> str:
+    """``word[start:]`` letter by letter, taking the first (most common) Greek spelling of each group."""
+    steps, out, i, n = _steps(word), [], start, len(word)
+    while i < n:
+        if word[i] == "h" and i > 0:  # Greeklish "h" inside a word is Η ("Dimitrhs"), Χ before a vowel
+            vowel_next = i + 1 < n and word[i + 1] in "aeiouy"
+            out.append("Χ" if vowel_next and word[i - 1] not in "aeiouy" else "Η")
+            i += 1
+            continue
+        if i == start and start:  # after a first-name stem no word start rule applies
+            options = [o for o in steps[i] if o[0] != STARTS.get(word[i])] or steps[i]
+        else:
+            options = steps[i]
+        piece, i = options[0]
+        out.append(piece)
+    return "".join(out)
+
+
+FEMALE_ENDINGS = ("Α", "Η", "Ω", "Υ", "Ι", "ΟΥ", "Ω")
+MALE_ENDINGS = ("ΟΣ", "ΗΣ", "ΑΣ", "ΕΣ", "ΩΝ", "ΥΣ", "ΙΣ", "ΑΝ")
+FEMALE_SURNAME_ENDINGS = ("ΟΠΟΥΛΟΥ", "ΙΔΟΥ", "ΙΑΔΟΥ", "ΑΚΟΥ", "Η", "Α")  # ΠΑΠΑΔΟΠΟΥΛΟΥ, ΜΗΤΣΟΤΑΚΗ, ΖΕΡΒΑ
+MALE_SURNAME_ENDINGS = ("ΟΣ", "ΗΣ", "ΑΣ")  # ΙΩΑΝΝΟΥ / ΠΕΤΡΟΥ say nothing: men have them too
+
+
+def guess_gender(first: Optional[str], last: Optional[str], foreign: bool = False) -> Optional[str]:
+    """The gender of a Greek name: a listed first name settles it, otherwise how the first name ends
+    (ΒΙΚΥ, ΜΑΡΓΙΕΤΤΑ → female, ΑΠΟΣΤΟΛΗΣ → male), then the surname (ΜΗΤΣΟΤΑΚΗ → female, ΖΕΡΒΑΣ → male).
+    None when nothing says (and for names that are not Greek, unless the first name is listed)."""
+    word = (first or "").split()[0] if first else ""
+    listed = GENDER.get(word) if word else None
+    if listed or foreign:
+        return listed
+    if word and is_greek(word) and len(word) >= 3:
+        if word.endswith(MALE_ENDINGS):
+            return "male"
+        if word.endswith(FEMALE_ENDINGS):
+            return "female"
+    surname = (last or "").split("-")[0].split()[0] if last and last != PRIVATE_OWNER else ""
+    if surname and is_greek(surname) and len(surname) >= 4:
+        if surname.endswith(FEMALE_SURNAME_ENDINGS):
+            return "female"
+        if surname.endswith(MALE_SURNAME_ENDINGS):
+            return "male"
+    return None

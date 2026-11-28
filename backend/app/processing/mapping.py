@@ -225,7 +225,7 @@ def listing_payload(listing: Listing, *, owner_user_id: Optional[int], listing_c
         "CadastreCheckRemarks": None,
         # Links the owner contact to the new listing, exactly like the form does.
         "EntrustCust": {"Entrusmentid": -1, "Listingid": -1, "Customerid": customer_id, "Availability": 0,
-                        "Comments": entrust_remarks(listing)},
+                        "Comments": entrust_remarks(listing), "Instructions": map_point(listing)},
         "Leases": None,
     })
     return payload
@@ -287,7 +287,7 @@ def customer_payload(listing: Listing) -> dict:
 
 def entrust_remarks(listing: Listing) -> str:
     """Στοιχεία Ανάθεσης → Παρατηρήσεις: the ad's creation date, the ad link (and the same property's
-    ad on the other site), then the ad's description and its map point."""
+    ad on the other site), then the ad's description. The map point goes into Οδηγίες (``map_point``)."""
     lines = []
     if listing.created_at:
         year, month, day = listing.created_at.split("-")
@@ -296,9 +296,14 @@ def entrust_remarks(listing: Listing) -> str:
     lines += listing.other_urls
     if listing.description:
         lines.append(listing.description.replace("\n", "  "))
-    if listing.location.lat and listing.location.lng:
-        lines.append(f"{listing.location.lat}, {listing.location.lng}")
     return "\n".join(lines)
+
+
+def map_point(listing: Listing) -> Optional[str]:
+    """Στοιχεία Ανάθεσης → Οδηγίες (``EntrustCust.Instructions``): the ad's map point, "lat, lng"."""
+    if listing.location.lat and listing.location.lng:
+        return f"{listing.location.lat}, {listing.location.lng}"
+    return None
 
 
 def note_text(listing: Listing, test_run: bool = False) -> str:

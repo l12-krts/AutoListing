@@ -29,6 +29,7 @@ export const DEFAULT_CRITERIA: SearchCriteria = {
   floor_max: null,
   // Fresh ads by default: far fewer pages to read, so xe.gr is much less likely to block the search.
   posted_within_days: 30,
+  include_changed: true,
   sources: ["xe", "spitogatos"],
   max_results: 100,
 };
@@ -291,12 +292,27 @@ export function SearchForm({ onStart, busy }: Props) {
                 </div>
               </div>
             ) : null}
-            <Choice
-              label={t("Ad posted")}
-              value={c.posted_within_days == null ? ANY : String(c.posted_within_days)}
-              options={postedOptions}
-              onChange={(id) => set({ posted_within_days: toNumber(id) })}
-            />
+            <div className="flex flex-col gap-3">
+              <Choice
+                label={t("Ad posted")}
+                value={c.posted_within_days == null ? ANY : String(c.posted_within_days)}
+                options={postedOptions}
+                onChange={(id) => set({ posted_within_days: toNumber(id) })}
+              />
+              {c.posted_within_days != null ? (
+                <Checkbox isSelected={c.include_changed ?? true} onChange={(on) => set({ include_changed: on })}>
+                  <Checkbox.Content>
+                    <Checkbox.Control>
+                      <Checkbox.Indicator />
+                    </Checkbox.Control>
+                    {t("Also older ads that changed")}
+                  </Checkbox.Content>
+                  <Description>
+                    {t("Ads posted earlier but changed in this period (e.g. a new price) update the CRM listing of the same property.")}
+                  </Description>
+                </Checkbox>
+              ) : null}
+            </div>
           </div>
 
           <Disclosure>

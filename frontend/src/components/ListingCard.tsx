@@ -63,6 +63,11 @@ export function ListingCard({ listing, selectable, selected, onSelectedChange, o
             <Chip size="sm" variant="primary">
               {listing.source_label}
             </Chip>
+            {listing.older_ad ? (
+              <Chip size="sm" variant="secondary" color="warning">
+                {t("Older ad, changed")}
+              </Chip>
+            ) : null}
             {listing.images.length > 1 ? (
               <Chip size="sm" variant="secondary">
                 {t("{n} photos", { n: listing.images.length })}

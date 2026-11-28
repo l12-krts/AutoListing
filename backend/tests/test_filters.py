@@ -73,7 +73,7 @@ def test_spitogatos_uses_the_sites_own_date_choices():
     assert uploaded_after_token(7) == "1week"
     assert uploaded_after_token(14) == "1month"  # nearest wider choice; the exact cut is ours
     params = dict(SpitogatosScraper(FakeBrowser(lambda u: (200, {})))._search_params(
-        SearchCriteria(posted_within_days=3, floor_min=0, floor_max=12), 123, 0))
+        SearchCriteria(posted_within_days=3, floor_min=0, floor_max=12, include_changed=False), 123, 0))
     assert params["dateUploadedAfter"] == "3days"
     assert params["floorNumberLow"] == "ground_floor" and "floorNumberHigh" not in params
 
@@ -164,7 +164,18 @@ def test_spitogatos_search_filters_and_stops_at_old_ads():
     browser = FakeBrowser(answer)
     scraper = SpitogatosScraper(browser)
     scraper.resolve_area = lambda area: 99
-    found = scraper.search(SearchCriteria(areas=[AREA], floor_min=1, posted_within_days=7))
+    found = scraper.search(SearchCriteria(areas=[AREA], floor_min=1, posted_within_days=7, include_changed=False))
     # floorNumber 8 = 3rd floor (kept), 3 = ground floor (dropped); ad 3 was uploaded too long ago
     assert [f["id"] for f in found] == [1]
     assert len([u for u in browser.urls if "search-results" in u]) == 1  # page 2 never read
+    assert "dateUploadedAfter" in browser.urls[-1]
+
+    # With older ads that changed: ad 3 (uploaded long ago, changed yesterday) is kept too, the site's
+    # upload filter is not sent, and the scan still stops at the first ad last changed before the period.
+    browser = FakeBrowser(answer)
+    scraper = SpitogatosScraper(browser)
+    scraper.resolve_area = lambda area: 99
+    found = scraper.search(SearchCriteria(areas=[AREA], floor_min=1, posted_within_days=7))
+    assert [f["id"] for f in found] == [1, 3]
+    assert "dateUploadedAfter" not in browser.urls[-1]
+    assert len([u for u in browser.urls if "search-results" in u]) == 1

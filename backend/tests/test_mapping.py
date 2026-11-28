@@ -1,5 +1,6 @@
 from app.models import Owner
 from app.processing.mapping import (
+    map_point,
     build_tags,
     contact_name,
     customer_payload,
@@ -51,7 +52,8 @@ def test_listing_payload_matches_crm_form(spitogatos_raw):
     assert listing.description
     flat = listing.description.replace("\n", "  ")
     point = f"{listing.location.lat}, {listing.location.lng}"
-    assert payload["EntrustCust"]["Comments"] == f"27/04/2026\n{listing.source_url}\n{flat}\n{point}"
+    assert payload["EntrustCust"]["Comments"] == f"27/04/2026\n{listing.source_url}\n{flat}"
+    assert payload["EntrustCust"]["Instructions"] == point
     assert payload["Description"] is None  # the description goes only into Παρατηρήσεις
     assert payload["ExternalUrl"] is None  # never point the public site at the source ad
     assert payload["OwnerID"] == 115 and payload["ListingCode"] == "25600"
@@ -110,23 +112,24 @@ def test_new_contact_names_follow_the_office_convention():
     assert contact_name(Owner(phone="6900000000")) == ("@ΙΔΙΩΤΗΣ", None)
 
 
-def test_note_mentions_source_and_test_flag(xe_raw):
-    listing = normalize("xe", xe_raw[0])
-    text = note_text(listing, test_run=True)
-    assert text.startswith("[ΔΟΚΙΜΗ AutoListing]")
-    assert listing.source_url in text and "6900000000" in text
+def test_no_history_note_on_new_listings(xe_raw):
+    # The office asked for no internal note: the ad link is in Παρατηρήσεις, the point in Οδηγίες.
+    assert note_text(normalize("xe", xe_raw[0]), test_run=True) == ""
 
 
-def test_entrust_remarks_are_date_links_description_then_point(xe_raw):
+def test_entrust_remarks_are_date_links_description_and_the_point_goes_to_instructions(xe_raw):
     listing = normalize("xe", xe_raw[0])
     assert listing.created_at == "2026-10-09"  # "9 Οκτωβρίου 2026"
     point = f"{listing.location.lat}, {listing.location.lng}"
     listing.description = "Πρώτη γραμμή.\nΔεύτερη γραμμή."
-    assert entrust_remarks(listing) == f"09/10/2026\n{listing.source_url}\nΠρώτη γραμμή.  Δεύτερη γραμμή.\n{point}"
+    assert entrust_remarks(listing) == f"09/10/2026\n{listing.source_url}\nΠρώτη γραμμή.  Δεύτερη γραμμή."
+    assert map_point(listing) == point
+    entrust = listing_payload(listing, owner_user_id=115, listing_code="1", customer_id=9)["EntrustCust"]
+    assert entrust["Instructions"] == point  # Στοιχεία Ανάθεσης → Οδηγίες
     # the same property's ad on the other site goes right after the ad's own link
     listing.other_urls = ["https://www.spitogatos.gr/aggelia/1100000001"]
     listing.description = None
-    assert entrust_remarks(listing) == f"09/10/2026\n{listing.source_url}\nhttps://www.spitogatos.gr/aggelia/1100000001\n{point}"
+    assert entrust_remarks(listing) == f"09/10/2026\n{listing.source_url}\nhttps://www.spitogatos.gr/aggelia/1100000001"
     listing.other_urls, listing.created_at, listing.location.lat = [], None, None
     assert entrust_remarks(listing) == listing.source_url
 

@@ -21,6 +21,7 @@ from ..captcha import HumanCheck
 from ..errors import AppError, ListingGoneError, SiteBlockedError, SiteError
 from ..i18n import L
 from ..models import Area, SearchCriteria
+from ..processing.places import area_context, best_place
 from ..processing.filters import floor_matches, relative_age_days, too_old
 from ..processing.vocab import fold
 from .base import BaseScraper
@@ -87,8 +88,10 @@ class XeScraper(BaseScraper):
             self.throttle()
             res = self.browser.fetch(url, headers=headers)
             if accept(res):
+                self.answered()
                 return res
             if res.status in (403, 429):
+                self.refused()
                 if self._pass_human_check(url):
                     continue
                 if not self.wait_while_blocked():
@@ -153,10 +156,11 @@ class XeScraper(BaseScraper):
         return extract_page_data(self._get_html(url)) or {}
 
     def resolve_area(self, area: Area) -> Optional[str]:
-        """Google place id used by xe for this area (or None)."""
-        for term in [area.name, area.city]:
-            if not term:
-                continue
+        """Google place id used by xe for this area (or None). Places with the same name ("Αμπελόκηποι,
+        Αθήνα" and "Αμπελόκηποι, Ελλάδα" in Thessaloniki) are told apart by the CRM county and city
+        (``places.best_place``); with nothing to tell them apart, the plain "…, Ελλάδα" row wins."""
+        context = area_context(area)
+        for term in dict.fromkeys(t for t in (area.name, area.city) if t):
             res = self._request(f"{BASE}/services/places/autocomplete?{urlencode({'query': term})}",
                                 {"Accept": "application/json"}, lambda r: r.ok)
             if res is None:
@@ -165,16 +169,11 @@ class XeScraper(BaseScraper):
                 items = res.json()
             except ValueError:
                 continue
-            exact = [i for i in items if fold(i.get("main_text")) == fold(term)]
-            if area.city and term == area.name and area.city != area.name:
-                in_city = [i for i in exact if fold(area.city) in fold(i.get("secondary_text"))]
-                if in_city:
-                    return in_city[0]["place_id"]
-            plain = [i for i in exact if fold(i.get("secondary_text")) in ("ΕΛΛΑΔΑ", "GREECE")]
-            if plain:
-                return plain[0]["place_id"]
-            if exact:
-                return exact[0]["place_id"]
+            best = best_place(items if isinstance(items, list) else [], term, context,
+                              name=lambda i: i.get("main_text"), parent=lambda i: i.get("secondary_text"),
+                              tiebreak=lambda i: fold(i.get("secondary_text")) not in ("ΕΛΛΑΔΑ", "GREECE"))
+            if best:
+                return best["place_id"]
         return None
 
     def build_url(self, criteria: SearchCriteria, place_id: str, page: int) -> str:
@@ -229,7 +228,7 @@ class XeScraper(BaseScraper):
                 self._search_area(criteria, area, place_id, found, xe_property_type)
                 if len(found) >= criteria.max_results:
                     break
-        except SiteBlockedError as err:
+        except (SiteBlockedError, SiteError) as err:
             if not found:
                 raise
             # Keep what was found before xe.gr stopped answering.

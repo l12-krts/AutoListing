@@ -203,6 +203,7 @@ existing contact with the same phone is linked, never modified.
 | `street`, `street_no`, `zipcode` | string \| null | Parsed from `address`. Zip code is five digits without a space. |
 | `lat`, `lng` | float \| null | The ad's point. |
 | `exact` | bool | `true` only when the site gives an exact address. Then the point is stored as the exact map point (`Latitudereal` / `Longitudereal`). |
+| `context` | string \| null | The wider places the site puts the ad in, e.g. `"Αθήνα - Κέντρο, Αττική"` (xe.gr: `addressRegion` + the formatted address; spitogatos.gr: the names of its location levels). Only used to tell apart places with the same name in the CRM (Αμπελόκηποι Αθήνας / Θεσσαλονίκης, `processing/places.py`). |
 
 The CRM never gets the point as the public one. The public map shows a 200 m circle whose centre is the
 point moved 181–199 m in a random direction (`mapping.public_circle_center`).
@@ -224,6 +225,7 @@ These are set while the listing moves through the pipeline, not by the scrapers.
 | `status` | see below | |
 | `status_reason` | bilingual text | Why the listing has this status (empty for `found`). |
 | `warnings` | bilingual text[] | Problems found while reading the ad: no size, no price, no photos, no owner phone. A missing size also makes the listing `invalid`. |
+| `older_ad` | bool | The ad was created before the searched period but changed within it (searches with *Include older ads that changed*). Such an ad is kept only when it updates a CRM listing of the same property; otherwise it is not shown. |
 | `selected` | bool | Whether it will be added when the user presses *Add to CRM*. Ready listings start `true`; duplicates and invalid ones are set to `false`. |
 | `crm` | object | Where the listing will go / went in the CRM, see below. |
 
@@ -304,8 +306,9 @@ To add another one, add its name (a key of `vocab.FEATURE_TAGS`) to `NEVER` and 
 | `property_type`, `transaction` | `ItemTypeID`, `ListingTypeID` |
 | `crm.*_id` | `RegionID`, `CountyID`, `CityID`, `DistrictID` |
 | `location` | `Street_EL`, `Streetno`, `Zipcode`, the exact point (only if `exact`) and the public 200 m circle |
-| `created_at` + `source_url` + `other_urls` + `description` + `location` | `EntrustCust.Comments`: `DD/MM/YYYY`, the bare URL, the other site's URLs, the description (line breaks as double spaces; omitted when the ad has none), then `lat, lng` |
-| `owner` | A new contact, or the existing one found by phone, linked through `EntrustCust` |
+| `created_at` + `source_url` + `other_urls` + `description` + `location` | `EntrustCust.Comments`: `DD/MM/YYYY`, the bare URL, the other site's URLs, the description (line breaks as double spaces; omitted when the ad has none) |
+| `location.lat`, `location.lng` | `EntrustCust.Instructions` (Στοιχεία Ανάθεσης → Οδηγίες): `lat, lng` (`mapping.map_point`) |
+| `owner` | A new contact, or the existing one found by phone (then by e-mail), linked through `EntrustCust` |
 | `images` | Uploaded one by one after the listing exists |
 | `source_url`, `owner`, `location.address`, `published_at` | The internal note on the listing's history |
 
@@ -313,13 +316,18 @@ To add another one, add its name (a key of `vocab.FEATURE_TAGS`) to `NEVER` and 
 
 "The same property" ignores the price: same sale/rent, same `property_type`, size within 3 m², the same
 floor when both give one and the same area (`enrich.same_property` between two ads, `enrich.same_as_crm`
-against a CRM listing). A CRM listing of the same property is found through the ledger (the same ad added
-before) or the owner's contact (any listing, also one entered by hand). `processing/update.py` then plans the
+against a CRM listing). Studio/apartment and similar types count as one family; size within max(3 m², 4%);
+two points more than 800 m apart are never the same. A CRM listing of the same property is found through the
+ledger (the same ad added before), the owner's contact (any listing, also one entered by hand), or the CRM's
+own listing search in the same city (`EstateSvc::SearchRequest`, then the same phone or map points close
+together). The same applies to manual uploads. `processing/update.py` then plans the
 update: the new `CurrentPrice`, fields still empty in the CRM (street, number, postcode, map points), tags the
 listing does not have (from the ad itself, never from `raw.office_defaults`), the new links appended to
-`EntrustCust.Comments`, and photos it does not have yet. Nothing the CRM already has is overwritten; status,
-owner, title and description stay. The payload is the CRM's own `ListingDetailsFull` record with only those
-keys changed, the listing is read back, and anything else that changed stops further updates in the run. A
+`EntrustCust.Comments`, the map point in `EntrustCust.Instructions` when that is empty (only alongside another
+change), and photos it does not have yet. Nothing the CRM already has is overwritten; status,
+owner, title and description stay. The payload is the CRM form's own payload rebuilt from its `ListingDetailsFull` record
+(`update.form_payload`: the record's read keys such as `StreetGR`, `Itemtypeid` mapped to the form's
+`Street_EL`, `ItemTypeID`; the agents from `GetListingAgentInfo`) with only those keys changed, the listing is read back, and anything else that changed stops further updates in the run. A
 history note says what changed. With nothing new the ad is `duplicate`.
 
 Hard rules that the format relies on (see `CLAUDE.md`): the app creates records and updates listings only as

@@ -39,6 +39,8 @@ export interface SearchCriteria {
   floor_max?: number | null;
   /** Only ads created on the site in the last N days. */
   posted_within_days?: number | null;
+  /** With posted_within_days: also older ads changed in the period (kept only if they update a CRM listing). */
+  include_changed?: boolean;
   sources: Source[];
   max_results: number;
   max_pages?: number;
@@ -82,6 +84,8 @@ export interface ListingLocation {
   lat?: number | null;
   lng?: number | null;
   exact: boolean;
+  /** The wider places the site puts the ad in (tells same-name places apart). */
+  context?: string | null;
 }
 
 export interface CRMMatch {
@@ -149,6 +153,8 @@ export interface Listing {
   published_at?: string | null;
   status: ListingStatus;
   status_reason: Text;
+  /** Created before the searched period but changed within it: it updates a CRM listing. */
+  older_ad?: boolean;
   warnings: Text[];
   selected: boolean;
   crm: CRMMatch;
@@ -278,4 +284,72 @@ export interface AdLinks {
   links: { source: Source; id: string; url: string }[];
   /** Links that are not an xe.gr / spitogatos.gr ad. */
   rejected: string[];
+}
+
+// --- bulk editor (backend app/bulk.py) ---------------------------------------------------
+
+export interface BulkFilters {
+  transaction?: number | null;
+  statuses: number[];
+  areas: Area[];
+  price_min?: number | null;
+  price_max?: number | null;
+  size_min?: number | null;
+  size_max?: number | null;
+  agent_id?: number | null;
+  created_from?: string | null;
+  created_to?: string | null;
+  address?: string | null;
+  owner?: string | null;
+  limit: number;
+}
+
+export type BulkKind = "price" | "status" | "owner_agent" | "service_agent" | "street" | "contact_name" | "delete";
+
+export interface BulkOperation {
+  kind: BulkKind;
+  price_mode?: "set" | "percent" | "amount";
+  value?: number | null;
+  status_id?: number | null;
+  agent_id?: number | null;
+  find?: string;
+  replace?: string;
+  office_format?: boolean;
+}
+
+export interface BulkMeta {
+  statuses: { id: number; name: string }[];
+  agents: { id: number; name: string }[];
+  columns: { key: string; en: string; el: string }[];
+  default_columns: string[];
+  dry_run: boolean;
+}
+
+/** One listing of the CRM search, by column key (plus its CRM id in `_id`). */
+export type BulkRow = { _id: number } & Record<string, string | number | null>;
+
+export interface BulkSearchResult {
+  rows: BulkRow[];
+  total: number;
+  truncated: boolean;
+}
+
+export interface BulkChange {
+  target: "listing" | "contact";
+  id: number;
+  code?: string | null;
+  label: string;
+  before: string;
+  after: string;
+}
+
+export interface BulkTask {
+  id: string;
+  kind: BulkKind;
+  state: "running" | "done" | "stopped" | "error";
+  total: number;
+  done: number;
+  failed: number;
+  results: { id: number; code?: string | null; label: string; status: "done" | "failed" | "unchanged" | "dry_run"; error?: Text | null }[];
+  message?: Text | null;
 }

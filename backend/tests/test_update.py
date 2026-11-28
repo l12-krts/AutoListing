@@ -4,10 +4,10 @@ from app.i18n import en
 from app.models import Listing
 from app.processing.normalize import normalize
 from app.processing.photos import crm_photo_url, photo_hash
-from app.processing.update import plan_update, unexpected_changes
+from app.processing.update import AGENT_KEYS, form_payload, plan_update, read_key, unexpected_changes
 from app.processing.vocab import FEATURE_TAGS, TAG
 
-from .fakes import crm_record
+from .fakes import as_details, crm_record
 
 
 def _listing(spitogatos_raw) -> Listing:
@@ -34,9 +34,14 @@ def test_new_price_and_other_site_link(spitogatos_raw):
     remarks = plan.payload["EntrustCust"]["Comments"]
     assert remarks.startswith(record["EntrustCust"][0]["Comments"]) and remarks.endswith("https://www.xe.gr/property/d/x/1")
     assert plan.payload["EntrustCust"]["Entrusmentid"] == 4242  # the existing owner link, not a new one
-    # everything else is sent back exactly as the CRM has it
-    untouched = {k: v for k, v in plan.payload.items() if k not in plan.changed}
-    assert untouched == {k: v for k, v in record.items() if k not in plan.changed}
+    # everything else is sent back exactly as the CRM has it, under the names the edit form saves with
+    for key, value in plan.payload.items():
+        if key in plan.changed or key in AGENT_KEYS:
+            continue
+        have = record.get(read_key(key))
+        assert value == (str(have) if key in ("Latitude", "Longitude", "Distance", "Latitudereal", "Longitudereal")
+                         and have is not None else have), key
+    assert plan.payload["Street_EL"] == record["StreetGR"] and plan.payload["ItemTypeID"] == record["Itemtypeid"]
     assert "389.000 € → 350.000 €" in en(plan.summary())
     assert "Τιμή: 389.000 € → 350.000 €" in plan.note(listing, photos_added=0)
 
@@ -74,7 +79,7 @@ def test_unexpected_changes_are_listed(spitogatos_raw):
     listing.price = 350000
     plan = plan_update(before, listing)
     assert "EntrustCust" not in plan.payload  # the remarks already have the link: the owner link is not sent
-    after = {**copy.deepcopy(plan.payload), "EntrustCust": copy.deepcopy(before["EntrustCust"])}
+    after = {**as_details(plan.payload), "EntrustCust": copy.deepcopy(before["EntrustCust"])}
     assert unexpected_changes(before, after, plan) == []
 
     after["Statusid"] = 1

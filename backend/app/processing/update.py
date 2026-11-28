@@ -28,7 +28,7 @@ from typing import Optional
 
 from ..i18n import L, Text
 from ..models import SOURCE_LABELS, Listing
-from .mapping import build_tags, listing_payload
+from .mapping import build_tags, listing_payload, map_point
 from .vocab import FEATURE_LABELS, FEATURE_TAGS, TAG
 
 log = logging.getLogger("autolisting.update")
@@ -49,6 +49,14 @@ _TAG_LABELS = {
 }
 # Plain fields filled when empty in the CRM (payload key → label).
 _FILL_KEYS = {"Street_EL": "Οδός", "Streetno": "Αριθμός", "Zipcode": "Τ.Κ."}
+# The edit form saves a listing under other names than ListingDetailsFull reads it with
+# (the panel's own save: ``Street_EL = StreetGR``, ``ItemTypeID = Itemtypeid``…): payload key → record key.
+READ_KEYS = {"Street_EL": "StreetGR", "Street_EN": "StreetUK", "ItemTypeID": "Itemtypeid", "ListingTypeID": "Listingtypeid"}
+# Map values the form always sends as text.
+_TEXT_KEYS = ("Longitude", "Latitude", "Distance", "Longitudereal", "Latitudereal", "Latitudemeet", "Longitudemeet",
+              "Addressmeet")
+# The listing's agents: not in ListingDetailsFull, the form loads them with GetListingAgentInfo.
+AGENT_KEYS = ("ServiceAgent", "PhotosAgent", "EntrustOrderAgent", "VideoAgent")
 # Map points, each group filled only when all of it is empty.
 _FILL_GROUPS = [
     (("Latitudereal", "Longitudereal"), "Ακριβές σημείο στον χάρτη"),
@@ -64,6 +72,12 @@ def _empty(value) -> bool:
     return value is None or (isinstance(value, str) and not value.strip())
 
 
+def has_value(tag: dict) -> bool:
+    """Whether a tag of a listing record is set (ListingDetailsFull also lists the empty ones)."""
+    value = tag.get("TagValue")
+    return not (_empty(value) or value is False or (isinstance(value, list) and not value))
+
+
 def _num(value) -> Optional[float]:
     try:
         return float(value)
@@ -73,6 +87,49 @@ def _num(value) -> Optional[float]:
 
 def euros(value) -> str:
     return f"{int(round(float(value))):,} €".replace(",", ".")
+
+
+def read_key(key: str) -> str:
+    return READ_KEYS.get(key, key)
+
+
+def form_payload(detail: dict, agents: Optional[dict] = None) -> dict:
+    """The UpdateListing payload that saving the listing unchanged in the CRM's edit form sends: every key
+    of the form (as ``mapping.listing_payload`` sends them for a new listing), each with the listing's
+    current value from ``detail`` (ListingDetailsFull) under its form name, and its agents (``agents``,
+    from GetListingAgentInfo)."""
+    template = _form_keys()
+    payload: dict = {}
+    for key in template:
+        value = detail.get(read_key(key))
+        if key in _TEXT_KEYS:
+            value = None if value in (None, "") else str(value)
+        elif key == "Tags":
+            # ListingDetailsFull lists all the CRM's tags, the empty ones with no value: the form sends only
+            # the ones that have a value.
+            value = [{k: t[k] for k in ("ID", "TypeID", "TagValue", "ExtraData") if k in t}
+                     for t in (value or []) if isinstance(t, dict) and has_value(t)]
+        elif key in ("ItemTypeIDs", "AttrIDs"):
+            value = [v.get("ID", v.get("UID")) if isinstance(v, dict) else v for v in (value or [])]
+        elif key in AGENT_KEYS:
+            value = (agents or {}).get(key)
+        elif key == "EntrustCust":
+            continue  # only sent when its remarks change (see plan_update)
+        payload[key] = value
+    payload["ID"], payload["ListingCode"] = detail.get("ID"), detail.get("ListingCode")
+    payload["ForceSelfOwner"] = False
+    return payload
+
+
+def _form_keys() -> list[str]:
+    global _FORM_KEYS
+    if _FORM_KEYS is None:
+        sample = Listing(uid="x:1", source="xe", source_id="1", source_url="")
+        _FORM_KEYS = list(listing_payload(sample, owner_user_id=None, listing_code=None, customer_id=None))
+    return _FORM_KEYS
+
+
+_FORM_KEYS: Optional[list[str]] = None
 
 
 def ad_only(listing: Listing) -> Listing:
@@ -106,6 +163,7 @@ def single_entrustment(detail: dict) -> Optional[dict]:
 class UpdatePlan:
     payload: Optional[dict]  # the UpdateListing payload, None when no field changes
     changed: set[str] = field(default_factory=set)  # the payload keys this update changes
+    tags_changed: set[int] = field(default_factory=set)  # tag IDs whose value this update changes or removes
     old_price: Optional[float] = None
     new_price: Optional[float] = None
     filled: list[str] = field(default_factory=list)  # Greek labels of the fields and tags filled
@@ -157,8 +215,11 @@ class UpdatePlan:
         return "\n".join(lines)
 
 
-def plan_update(detail: dict, listing: Listing, crm_photo_count: Optional[int] = None) -> UpdatePlan:
-    """What a newer ad of the same property changes on the CRM listing ``detail`` (ListingDetailsFull)."""
+def plan_update(detail: dict, listing: Listing, crm_photo_count: Optional[int] = None,
+                agents: Optional[dict] = None, max_photos: Optional[int] = None) -> UpdatePlan:
+    """What a newer ad of the same property changes on the CRM listing ``detail`` (ListingDetailsFull).
+    The payload is ``form_payload`` (the listing as the edit form would save it, agents included) with
+    only the planned keys changed."""
     ad = ad_only(listing)
     fresh = listing_payload(ad, owner_user_id=None, listing_code=None, customer_id=None)
     changes: dict = {}
@@ -172,20 +233,21 @@ def plan_update(detail: dict, listing: Listing, crm_photo_count: Optional[int] =
             plan.new_price = plan.old_price
 
     for key, label in _FILL_KEYS.items():
-        if _empty(detail.get(key)) and not _empty(fresh.get(key)):
+        if _empty(detail.get(read_key(key))) and not _empty(fresh.get(key)):
             changes[key] = fresh[key]
             plan.filled.append(label)
     for keys, label in _FILL_GROUPS:
-        if all(_empty(detail.get(k)) for k in keys) and not any(_empty(fresh.get(k)) for k in keys):
+        if all(_empty(detail.get(read_key(k))) or _num(detail.get(read_key(k))) == 0 for k in keys) \
+                and not any(_empty(fresh.get(k)) for k in keys):
             changes.update({k: fresh[k] for k in keys})
             plan.filled.append(label)
 
     tags = detail.get("Tags")
     if isinstance(tags, list) and all(isinstance(t, dict) and _num(t.get("ID")) is not None for t in tags):
-        have = {int(_num(t["ID"])) for t in tags}
+        have = {int(_num(t["ID"])) for t in tags if has_value(t)}
         new = [t for t in build_tags(ad) if t["ID"] not in have and t["ID"] != TAG["zone"]]
         if new:
-            changes["Tags"] = copy.deepcopy(tags) + new
+            changes["Tags"] = form_payload({"Tags": tags})["Tags"] + new
             plan.filled += [_TAG_LABELS.get(t["ID"], str(t["ID"])) for t in new]
     elif tags:
         log.warning("Listing %s: unexpected Tags shape, its attributes are left as they are", detail.get("ListingCode"))
@@ -193,17 +255,22 @@ def plan_update(detail: dict, listing: Listing, crm_photo_count: Optional[int] =
     entrust = single_entrustment(detail)
     remarks = (entrust or {}).get("Comments") or ""
     new_links = [u for u in [listing.source_url, *listing.other_urls] if u and u not in remarks]
-    if new_links and entrust is not None:
+    if entrust is not None and new_links:
         changes["EntrustCust"] = {**copy.deepcopy(entrust), "Comments": "\n".join([remarks.rstrip(), *new_links]).strip()}
         plan.links = new_links
     else:
         plan.note_links = new_links
+    # The map point goes into Οδηγίες when they are empty, but only along with a real change.
+    point = map_point(listing)
+    if changes and entrust is not None and point and _empty(entrust.get("Instructions")):
+        changes["EntrustCust"] = {**changes.get("EntrustCust", copy.deepcopy(entrust)), "Instructions": point}
+        plan.filled.append("Συντεταγμένες (Οδηγίες)")
 
-    plan.more_photos = crm_photo_count is not None and len(listing.images) > crm_photo_count
+    wanted = min(len(listing.images), max_photos) if max_photos is not None else len(listing.images)
+    plan.more_photos = crm_photo_count is not None and wanted > crm_photo_count
     if changes:
-        payload = copy.deepcopy(detail)  # everything as the CRM has it…
-        payload.pop("EntrustCust", None)  # …the owner link is only sent when its remarks change
-        payload.update(changes)
+        payload = form_payload(detail, agents)  # the listing as the CRM has it, as the form saves it…
+        payload.update(changes)  # …with only the planned changes
         plan.payload = payload
         plan.changed = set(changes)
     return plan
@@ -222,7 +289,7 @@ def _same(a, b) -> bool:
 
 def unexpected_changes(before: dict, after: dict, plan: UpdatePlan) -> list[str]:
     """What changed on the listing besides the plan ("Key: before → after"); empty when all is well."""
-    changed = plan.changed
+    changed = {read_key(key) for key in plan.changed}
     auto_texts = bool(before.get("AutoBuild"))
     problems = []
     for key, old in before.items():
@@ -241,7 +308,8 @@ def unexpected_changes(before: dict, after: dict, plan: UpdatePlan) -> list[str]
 
     def tag_set(detail: dict) -> set:
         return {(int(_num(t["ID"])), str(t.get("TagValue"))) for t in detail.get("Tags") or []
-                if isinstance(t, dict) and _num(t.get("ID")) is not None}
+                if isinstance(t, dict) and _num(t.get("ID")) is not None and has_value(t)
+                and int(_num(t["ID"])) not in plan.tags_changed}
 
     lost = tag_set(before) - tag_set(after)
     if lost:

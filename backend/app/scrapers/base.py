@@ -34,6 +34,12 @@ class BaseScraper:
     interval = 1.0
     # How long to wait (seconds) each time the site blocks us before giving up.
     block_waits = (60, 120, 240)
+    # A pause of ``rest_seconds`` (min, max) after every ``rest_every`` requests (None: no pauses).
+    rest_every: Optional[int] = None
+    rest_seconds = (20.0, 35.0)
+    # This many answered requests in a row give back the waits used on earlier blocks, so a block during
+    # the search does not leave reading the ads themselves without any.
+    recover_after = 15
 
     def __init__(self, browser: BrowserSession, report: Reporter = _noop, logger: Optional[logging.Logger] = None,
                  notify: Notifier = _no_notice):
@@ -42,6 +48,8 @@ class BaseScraper:
         self.notify = notify
         self.log = logger or logging.getLogger(f"autolisting.{self.name}")
         self._last_request = 0.0
+        self._requests = 0
+        self._ok_streak = 0
         self.blocked_waits_used = 0
         # Set when the site stopped answering part-way: search() then returns what it found so far.
         self.stopped_early: Optional[AppError] = None
@@ -49,6 +57,10 @@ class BaseScraper:
     # -- pacing -------------------------------------------------------------------------
     def throttle(self) -> None:
         gap = self.interval * self.browser.settings.pace * random.uniform(0.8, 1.4)
+        self._requests += 1
+        if self.rest_every and self._requests % self.rest_every == 0:
+            gap = max(gap, random.uniform(*self.rest_seconds) * self.browser.settings.pace)
+            self.log.info("%s: short pause of %.0fs after %s requests", self.label, gap, self._requests)
         wait = self._last_request + gap - time.time()
         if wait > 0:
             end = time.time() + wait
@@ -56,6 +68,16 @@ class BaseScraper:
                 self.browser.check_cancel()
                 time.sleep(min(0.1, max(0.0, end - time.time())))
         self._last_request = time.time()
+
+    def answered(self) -> None:
+        """The site answered a request normally."""
+        self._ok_streak += 1
+        if self.blocked_waits_used and self._ok_streak >= self.recover_after:
+            self.log.info("%s answers normally again", self.label)
+            self.blocked_waits_used = 0
+
+    def refused(self) -> None:
+        self._ok_streak = 0
 
     def wait_while_blocked(self) -> bool:
         """Back off after a block. Returns False when we should give up."""

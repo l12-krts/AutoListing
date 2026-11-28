@@ -28,16 +28,16 @@ from .entry.crm import CRMClient
 from .errors import AppError, CancelledError, CRMAuthError, ListingGoneError, wrap_exception
 from .i18n import L, Text, en, join
 from .ledger import Ledger, ledger as default_ledger
-from .models import SOURCE_LABELS, Listing, SearchCriteria
+from .models import SOURCE_LABELS, Area, Listing, SearchCriteria
 from .name_model import name_model
-from .processing.enrich import DuplicateChecker, LocationResolver, mark_cross_site_duplicates
+from .processing.enrich import DuplicateChecker, LocationResolver, mark_cross_site_duplicates, owner_keys
 from .processing.filters import floor_matches, posted_matches
 from .processing.links import AdLink, parse_links
 from .processing.mapping import contact_name, customer_payload, listing_payload, note_text
 from .processing.names import has_latin
 from .processing.normalize import MISSING_SIZE, normalize
 from .processing.photos import crm_photo_url, is_known, photo_hash
-from .processing.update import plan_update, unexpected_changes
+from .processing.update import AGENT_KEYS, plan_update, unexpected_changes
 from .processing.vocab import CRM_STATUS_DELETED
 from .scrapers import SCRAPERS
 
@@ -95,6 +95,8 @@ class Job:
         self.state = "running"  # running → review → submitting → done | error | cancelled
         self.steps: dict[str, dict] = {}
         self.listings: dict[str, Listing] = {}
+        # Older ads that changed in the search period, until the match step keeps the ones in the CRM.
+        self.older: dict[str, Listing] = {}
         self.events: list[dict] = []
         self.error: Optional[dict] = None
         self.warnings: list[dict] = []
@@ -217,7 +219,7 @@ class JobManager:
 
     def start_search(self, criteria: SearchCriteria) -> Job:
         with self._lock:
-            if self.active():
+            if self.active() or _bulk_busy():
                 raise AppError("BUSY", L("Already working", "Εκτελείται ήδη"),
                                L("Another search is still running.", "Μια άλλη αναζήτηση βρίσκεται σε εξέλιξη."),
                                L("Wait for it to finish or stop it first.", "Περιμένετε να τελειώσει ή σταματήστε την."))
@@ -235,7 +237,7 @@ class JobManager:
                              "Επικολλήστε τουλάχιστον έναν σύνδεσμο αγγελίας από το xe.gr ή το spitogatos.gr."),
                            details="\n".join(rejected))
         with self._lock:
-            if self.active():
+            if self.active() or _bulk_busy():
                 raise AppError("BUSY", L("Already working", "Εκτελείται ήδη"),
                                L("Another task is still running.", "Μια άλλη εργασία βρίσκεται σε εξέλιξη."),
                                L("Wait for it to finish or stop it first.", "Περιμένετε να τελειώσει ή σταματήστε την."))
@@ -258,7 +260,7 @@ class JobManager:
             if job.state not in ("review", "done"):
                 raise AppError("NOT_READY", L("Not ready yet", "Δεν είναι έτοιμο ακόμα"),
                                L("The search has not finished yet.", "Η αναζήτηση δεν έχει τελειώσει ακόμα."))
-            if self.active():
+            if self.active() or _bulk_busy():
                 raise AppError("BUSY", L("Already working", "Εκτελείται ήδη"),
                                L("Another task is still running.", "Μια άλλη εργασία βρίσκεται σε εξέλιξη."))
             job.cancel.clear()
@@ -307,6 +309,7 @@ def run_search(job: Job, ledger: Ledger) -> None:
 
     # 1. CRM (needed for locations + duplicate checks)
     crm = _sign_in(job, settings)
+    _fill_area_counties(crm, criteria.areas)
 
     raw_items: list[tuple[str, dict]] = []
     browser = BrowserSession(settings, cancel=job.cancel)
@@ -358,67 +361,131 @@ def run_search(job: Job, ledger: Ledger) -> None:
                                   f"Διαβάστηκ{'ε' if total == 1 else 'αν'} {total} αγγελί{'α' if total == 1 else 'ες'}"))
 
     # 5. Processing: CRM location + duplicates
+    older = list(job.older.values())
     job.step("match", "running", L("Checking locations and duplicates…", "Έλεγχος περιοχών και διπλοεγγραφών…"), 0, total)
     resolver = LocationResolver(crm)
-    dupes = DuplicateChecker(crm, ledger)
+    dupes = DuplicateChecker(crm, ledger, max_photos=settings.max_photos)
     listings = list(job.listings.values())
-    latin_names = 0
     for i, listing in enumerate(listings, 1):
         job.cancel.is_set() and _raise_cancel()
         if listing.status == "found":
-            if not resolver.resolve(listing):
-                listing.status = "invalid"
-                listing.selected = False
-                listing.status_reason = L("Could not match the area to a CRM location.",
-                                          "Η περιοχή δεν αντιστοιχεί σε περιοχή του CRM.")
-            elif not listing.size_sqm:
-                listing.status = "invalid"
-                listing.selected = False
-                listing.status_reason = MISSING_SIZE
-            else:
-                dupes.check(listing)
-        if not listing.crm.existing_customer_id:
-            latin_names += _name_new_contact(listing)
+            _match_listing(listing, resolver, dupes)
         job.listing_event(listing)
         job.step("match", "running", L(f"Checked {i} of {total}", f"Ελέγχθηκαν {i} από {total}"), i, total)
+
+    # Older ads that changed in the period: kept only when they update a CRM listing.
+    kept_older = 0
+    for i, listing in enumerate(older, 1):
+        job.cancel.is_set() and _raise_cancel()
+        job.step("match", "running", L(f"Older ads that changed: {i} of {len(older)}",
+                                       f"Παλαιότερες αγγελίες που άλλαξαν: {i} από {len(older)}"), i, len(older))
+        _match_listing(listing, resolver, dupes)
+        if not (listing.crm.existing_listing_id or listing.crm.listing_code):
+            log.info("%s is an older ad with no CRM listing, left out", listing.uid)
+            continue
+        kept_older += 1
+        job.listings[listing.uid] = listing
+        listings.append(listing)
+        job.listing_event(listing)
+
     mark_cross_site_duplicates(listings)
+    latin_names = 0
     for listing in listings:
+        if listing.status == "found" and not listing.crm.existing_customer_id and not listing.crm.existing_listing_id:
+            latin_names += _name_new_contact(listing)
         job.listing_event(listing)
     _warn_latin_names(job, latin_names)
     ready = sum(1 for l in listings if l.status == "found")
-    job.step("match", "done", L(f"{ready} ready to add", f"{ready} έτοιμ{'ο' if ready == 1 else 'α'} για καταχώρηση"))
+    message = L(f"{ready} ready to add", f"{ready} έτοιμ{'ο' if ready == 1 else 'α'} για καταχώρηση")
+    if older:
+        message = join([message, L(f"{kept_older} of {len(older)} older ads that changed are in the CRM",
+                                   f"{kept_older} από {len(older)} παλαιότερες αγγελίες που άλλαξαν υπάρχουν στο CRM")])
+    job.step("match", "done", message)
     crm.close()
 
     job.summary = {
-        "found": total,
+        "found": len(listings),
         "ready": ready,
+        "updates": sum(1 for l in listings if l.status == "found" and l.crm.existing_listing_id),
         "duplicates": sum(1 for l in listings if l.status == "duplicate"),
         "invalid": sum(1 for l in listings if l.status == "invalid"),
+        "older_checked": len(older),
     }
     job.set_state("review")
+
+
+def _match_listing(listing: Listing, resolver: LocationResolver, dupes: DuplicateChecker,
+                   check_area: bool = True) -> None:
+    """CRM location, then the CRM listing of the same property (``DuplicateChecker.check``)."""
+    if not resolver.resolve(listing):
+        listing.status = "invalid"
+        listing.selected = False
+        listing.status_reason = L("Could not match the area to a CRM location.",
+                                  "Η περιοχή δεν αντιστοιχεί σε περιοχή του CRM.")
+    elif check_area and _outside_search(listing):
+        listing.status = "invalid"
+        listing.selected = False
+        listing.status_reason = L(f"Outside the area searched (in {listing.crm.location_label}).",
+                                  f"Εκτός της περιοχής αναζήτησης (στο {listing.crm.location_label}).")
+    elif not listing.size_sqm:
+        listing.status = "invalid"
+        listing.selected = False
+        listing.status_reason = MISSING_SIZE
+    else:
+        dupes.check(listing)
+    if listing.older_ad and listing.crm.existing_listing_id:
+        listing.status_reason = join([L("Older ad that changed in the period", "Παλαιότερη αγγελία που άλλαξε μέσα στο διάστημα"),
+                                      listing.status_reason], ": ")
+
+
+def _outside_search(listing: Listing) -> bool:
+    """The ad's CRM place is in another region than the area searched (a place of the same name elsewhere)."""
+    area = (listing.raw.get("summary") or {}).get("_area") or {}
+    region = area.get("region_id")
+    return bool(region and listing.crm.region_id and listing.crm.region_id != region)
 
 
 def _raise_cancel():
     raise CancelledError()
 
 
+def _fill_area_counties(crm: CRMClient, areas: list[Area]) -> None:
+    """Areas saved before the county was kept get it from the CRM: the sites have places with the same name in
+    other counties (Αμπελόκηποι Αθήνας / Θεσσαλονίκης), and the county tells which one was meant."""
+    for area in areas:
+        if area.county or not area.crm_location_id:
+            continue
+        try:
+            items = crm.search_locations(area.name)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Could not look up the county of %s: %s", area.label, exc)
+            continue
+        for item in items or []:
+            if item.get("ID") == area.crm_location_id:
+                area.county = item.get("CountyDescription") or None
+                break
+
+
 def _name_new_contact(listing: Listing) -> bool:
-    """Name the owner's new CRM contact. True when the name stays in Latin letters (no name model)."""
+    """Name the owner's new CRM contact. True when a Greeklish name was spelled in Greek by the rules
+    (no name model): the spelling is the most likely one, not always the owner's."""
     owner = listing.owner
     name = name_model.owner_name(owner)
     owner.crm_first_name, owner.crm_last_name, owner.gender = name.first, name.last, name.gender
     listing.crm.new_contact_name = " ".join(x for x in contact_name(owner) if x)
-    return name.source == "rules" and not name.foreign and has_latin(f"{name.first or ''} {name.last}")
+    return name.source == "rules" and not name.foreign and has_latin(f"{owner.first_name or ''} {owner.last_name or ''} {owner.name or ''}")
 
 
 def _warn_latin_names(job: Job, latin_names: int) -> None:
     if latin_names and not name_model.is_ready():
         job.warn(AppError(
-            "NAME_MODEL_MISSING", L("Owner names in Latin letters", "Ονόματα ιδιοκτητών με λατινικούς χαρακτήρες"),
-            L(f"{latin_names} owner name{'s' if latin_names != 1 else ''} will be saved in Latin letters.",
-              f"{latin_names} όνομ{'α' if latin_names == 1 else 'ατα'} ιδιοκτητών θα αποθηκευτ{'εί' if latin_names == 1 else 'ούν'} με λατινικούς χαρακτήρες."),
-            L("Download the name model in Settings to write them in Greek.",
-              "Κατεβάστε το μοντέλο ονομάτων από τις Ρυθμίσεις για να γράφονται στα ελληνικά.")))
+            "NAME_MODEL_MISSING", L("Owner names spelled letter by letter", "Ονόματα ιδιοκτητών γραμμένα γράμμα-γράμμα"),
+            L(f"{latin_names} owner name{'s' if latin_names != 1 else ''} typed in Latin letters "
+              f"{'were' if latin_names != 1 else 'was'} written in Greek letter by letter; check the spelling.",
+              f"{latin_names} όνομ{'α' if latin_names == 1 else 'ατα'} ιδιοκτητών με λατινικούς χαρακτήρες "
+              f"γράφτηκ{'ε' if latin_names == 1 else 'αν'} στα ελληνικά γράμμα-γράμμα· ελέγξτε την ορθογραφία."),
+            L("Download the name model in Settings for better spelling.",
+              "Κατεβάστε το μοντέλο ονομάτων από τις Ρυθμίσεις για καλύτερη ορθογραφία.")))
 
 
 def _reporter(job: Job, step_id: str):
@@ -439,8 +506,16 @@ def _read_details(job: Job, scraper, source: str, summaries: list[dict], offset:
             raw = scraper.details(summary)
             listing = normalize(source, raw, criteria.transaction, criteria.category)
             # The full ad has the exact floor and creation date: check the filters again.
-            if not floor_matches([listing.floor], criteria) or not posted_matches(listing.created_at, criteria):
-                log.info("%s does not match the floor / date filters, skipped", listing.uid)
+            if not floor_matches([listing.floor], criteria):
+                log.info("%s does not match the floor filter, skipped", listing.uid)
+                continue
+            if not posted_matches(listing.created_at, criteria):
+                if not criteria.include_changed:
+                    log.info("%s was created before the period, skipped", listing.uid)
+                    continue
+                # Created earlier but changed in the period: checked against the CRM, kept only to update it.
+                listing.older_ad = True
+                job.older[listing.uid] = listing
                 continue
         except CancelledError:
             raise
@@ -462,12 +537,13 @@ def _read_details(job: Job, scraper, source: str, summaries: list[dict], offset:
 # --- manual upload ---------------------------------------------------------------------
 
 def run_manual(job: Job, links: list[AdLink], rejected: list[str], ledger: Ledger) -> None:
-    """Manual upload: read each pasted ad and create it in the CRM straight away.
+    """Manual upload: read each pasted ad and add it to the CRM straight away.
 
-    No search, no private-owner filter, no duplicate checks (neither the CRM's listings nor the
-    ledger of earlier uploads) and no review. What every CRM listing needs still happens: the
-    CRM location, office defaults, and the owner contact (an existing contact with the same
-    phone is linked, never modified or created twice).
+    No search, no private-owner filter and no review. Like a search, an ad of a property the CRM already
+    has (the same ad added before, the owner's listing, or a listing in the same place) updates that
+    listing instead of creating a second one, and the same property pasted from both sites becomes one
+    listing with both links. The CRM location, office defaults and the owner contact (an existing contact
+    with the same phone is linked, never modified or created twice) work as in a search.
     """
     settings = settings_store.get()
     for step_id in ["connect", "browser", "details", "match", "entry"]:
@@ -484,43 +560,44 @@ def run_manual(job: Job, links: list[AdLink], rejected: list[str], ledger: Ledge
     try:
         unread = _read_links(job, links, settings)
 
-        # Processing: only what the CRM needs to create the listing.
+        # Processing: the CRM location and owner contact; an ad of a property the CRM already has updates
+        # that listing, and the same property pasted from both sites becomes one listing with both links.
         ready = [l for l in job.listings.values() if l.status == "found"]
-        job.step("match", "running", L("Finding the CRM area and the owner's contact…",
-                                       "Εύρεση περιοχής στο CRM και επαφής ιδιοκτήτη…"), 0, len(ready))
+        job.step("match", "running", L("Finding the CRM area, the owner's contact and the same property…",
+                                       "Εύρεση περιοχής στο CRM, επαφής ιδιοκτήτη και ίδιου ακινήτου…"), 0, len(ready))
         resolver = LocationResolver(crm)
-        owners = DuplicateChecker(crm, ledger)
-        latin_names = 0
+        owners = DuplicateChecker(crm, ledger, max_photos=settings.max_photos)
         for i, listing in enumerate(ready, 1):
             job.cancel.is_set() and _raise_cancel()
-            if not resolver.resolve(listing):
+            _match_listing(listing, resolver, owners, check_area=False)
+            if listing.status == "invalid":
                 listing.status = "failed"
-                listing.status_reason = L("Could not match the area to a CRM location.",
-                                          "Η περιοχή δεν αντιστοιχεί σε περιοχή του CRM.")
-            elif not listing.size_sqm:
-                listing.status = "failed"
-                listing.status_reason = MISSING_SIZE
-            else:
-                owners.link_owner(listing)
-                if not listing.crm.existing_customer_id:
-                    latin_names += _name_new_contact(listing)
             job.listing_event(listing)
             job.step("match", "running", L(f"Checked {i} of {len(ready)}", f"Ελέγχθηκαν {i} από {len(ready)}"),
                      i, len(ready))
+        mark_cross_site_duplicates(ready)
+        latin_names = 0
+        for listing in ready:
+            if listing.status == "found" and not listing.crm.existing_customer_id and not listing.crm.existing_listing_id:
+                latin_names += _name_new_contact(listing)
+            job.listing_event(listing)
         _warn_latin_names(job, latin_names)
         targets = [l for l in ready if l.status == "found"]
-        job.step("match", "done" if len(targets) == len(ready) else "warning",
+        unusable = sum(1 for l in ready if l.status == "failed")
+        job.step("match", "warning" if unusable else "done",
                  L(f"{len(targets)} ready to add", f"{len(targets)} έτοιμ{'ο' if len(targets) == 1 else 'α'} για καταχώρηση"))
 
         # Entry
         job.step("entry", "running", L("Creating listings…", "Καταχώρηση ακινήτων…"), 0, len(targets))
-        created, _, _ = _create_listings(job, crm, ledger, targets, settings, check_ledger=False)
+        created, updated, _ = _create_listings(job, crm, ledger, targets, settings, check_ledger=False)
     finally:
         crm.close()
     job.summary = {
         "links": len(links),
         "read": len(links) - unread,
         "created": created,
+        "updated": updated,
+        "duplicates": sum(1 for l in job.listings.values() if l.status == "duplicate"),
         "failed": sum(1 for l in job.listings.values() if l.status == "failed"),
         "dry_run": settings.dry_run,
     }
@@ -693,16 +770,20 @@ def _owner_contact(crm: CRMClient, listing: Listing, contacts: dict[str, int]) -
     that appeared since the search, or a new one. Returns (contact id, created by AutoListing)."""
     if listing.crm.existing_customer_id:
         return listing.crm.existing_customer_id, False
-    key = listing.owner.phone or listing.owner.email
-    if not key:
+    keys = owner_keys(listing)
+    if not keys:
         return None, False
-    if key in contacts:  # the same owner's other listing in this run: one contact for all of them
-        return contacts[key], True
-    try:
-        found = crm.find_customers(key)
-    except Exception as exc:  # noqa: BLE001
-        log.warning("Contact lookup failed before creating one: %s", exc)
-        found = []
+    for key in keys:
+        if key in contacts:  # the same owner's other listing in this run: one contact for all of them
+            return contacts[key], True
+    found = []
+    for key in keys:  # by phone, then by e-mail: the CRM refuses a second contact with either
+        try:
+            found = crm.find_customers(key)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Contact lookup failed before creating one: %s", exc)
+        if found:
+            break
     if found:
         customer = found[0]
         listing.crm.existing_customer_id = int(customer["Customerid"])
@@ -710,7 +791,8 @@ def _owner_contact(crm: CRMClient, listing: Listing, contacts: dict[str, int]) -
             x for x in [customer.get("Lastname"), customer.get("Firstname")] if x) or None
         return listing.crm.existing_customer_id, False
     customer_id = crm.create_customer(customer_payload(listing))
-    contacts[key] = customer_id
+    for key in keys:
+        contacts[key] = customer_id
     log.info("Created owner contact %s", customer_id)
     return customer_id, True
 
@@ -847,7 +929,15 @@ def update_listing(job: Job, crm: CRMClient, ledger: Ledger, listing: Listing, s
         raise AppError("UPDATE_TARGET_GONE", L("Not updated", "Δεν ενημερώθηκε"),
                        L(f"CRM listing {code} is no longer there.", f"Το ακίνητο {code} δεν υπάρχει πια στο CRM."),
                        details=f"expected id {listing_id}, CRM has {before.get('ID')} / status {before.get('Statusid')}")
-    plan = plan_update(before, listing)
+    try:
+        agents = crm.listing_agent_info(listing_id)
+    except Exception as exc:  # noqa: BLE001
+        # Saving without them could clear the listing's agents: do not update at all.
+        raise AppError("UPDATE_AGENTS_UNREADABLE", L("Not updated", "Δεν ενημερώθηκε"),
+                       L(f"The agents of CRM listing {code} could not be read, so it was left as it is.",
+                         f"Οι συνεργάτες του ακινήτου {code} δεν διαβάστηκαν, οπότε έμεινε όπως ήταν."),
+                       details=repr(exc)) from exc
+    plan = plan_update(before, listing, agents=agents, max_photos=settings.max_photos)
     listing.raw["crm_update_payload"] = plan.payload
     if settings.dry_run:
         listing.status = "skipped"
@@ -864,6 +954,7 @@ def update_listing(job: Job, crm: CRMClient, ledger: Ledger, listing: Listing, s
             crm.update_listing(plan.payload)
             log.info("Updated listing %s: %s", code, en(plan.summary()))
             problems = unexpected_changes(before, crm.get_listing(code), plan)
+            problems += _agent_changes(agents, crm, listing_id)
             if problems:
                 job.updates_stopped = True
                 log.error("Updating %s changed more than planned: %s", code, "; ".join(problems))
@@ -905,6 +996,23 @@ def update_listing(job: Job, crm: CRMClient, ledger: Ledger, listing: Listing, s
     except Exception as exc:
         ledger.update(row, status="failed", error=str(exc)[:500])
         raise
+
+
+def _agent_changes(before: dict, crm: CRMClient, listing_id: int) -> list[str]:
+    """The listing's agents that an update changed (read again after it)."""
+    try:
+        after = crm.listing_agent_info(listing_id)
+    except Exception as exc:  # noqa: BLE001
+        return [f"agents could not be read back: {exc!r}"]
+    return [f"{key}: {before.get(key)!r} → {after.get(key)!r}" for key in AGENT_KEYS
+            if str(before.get(key) or "") != str(after.get(key) or "")]
+
+
+def _bulk_busy() -> bool:
+    """A bulk change (app/bulk.py) is running: searches and uploads wait for it."""
+    from .bulk import bulk
+
+    return bulk.busy()
 
 
 def _as_int(value) -> Optional[int]:

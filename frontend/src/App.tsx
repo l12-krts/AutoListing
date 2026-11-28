@@ -1,8 +1,9 @@
 import { Button, Card, Chip, Toast, toast, Tooltip } from "@heroui/react";
-import { Code2, KeyRound, Languages, Link2, Moon, Settings as SettingsIcon, Sun } from "lucide-react";
+import { Code2, KeyRound, Languages, Layers, Link2, Moon, Settings as SettingsIcon, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp } from "./components/AppContext";
+import { BulkEditor } from "./components/BulkEditor";
 import { DevPanel } from "./components/DevPanel";
 import { DoneView } from "./components/DoneView";
 import { ErrorDialog } from "./components/ErrorDialog";
@@ -61,6 +62,8 @@ export default function App() {
   const [showList, setShowList] = useState(false);
   // "manual": the manual upload form (paste ad links) instead of the search form.
   const [mode, setMode] = useState<"search" | "manual">("search");
+  // The bulk editor (CRM lists and bulk changes) is shown over everything else while open.
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [manualText, setManualText] = useState("");
   // The search to go back to when leaving the manual upload form.
   const [returnJobId, setReturnJobId] = useState<string | null>(null);
@@ -195,7 +198,10 @@ export default function App() {
 
   let view: React.ReactNode;
   let key: string;
-  if (needsSetup) {
+  if (bulkOpen && !needsSetup) {
+    key = "bulk";
+    view = <BulkEditor onBack={() => setBulkOpen(false)} />;
+  } else if (needsSetup) {
     key = "setup";
     view = (
       <Card className="mx-auto max-w-lg">
@@ -220,7 +226,7 @@ export default function App() {
       <RunView
         title={t("Adding your links to the CRM")}
         feedLabel={(n) => tn(n, "{n} ad", "{n} ads")}
-        feedHint={t("Added straight to your CRM, without duplicate checks.")}
+        feedHint={t("Added straight to your CRM. A property it already has is updated instead.")}
         steps={job.steps}
         listings={job.listings}
         startedAt={job.snapshot?.created_at}
@@ -292,7 +298,7 @@ export default function App() {
     <div className="flex min-h-full flex-col">
       <header className="sticky top-0 z-30 border-b border-separator bg-background">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3">
-          <button type="button" className="flex items-center gap-3 text-left" onClick={() => !busy && newSearch()}>
+          <button type="button" className="flex items-center gap-3 text-left" onClick={() => { if (!busy) { setBulkOpen(false); newSearch(); } }}>
             <img src="./icon.svg" alt="" className="size-9" />
             <div>
               <div className="font-semibold leading-tight">AutoListing</div>
@@ -300,7 +306,11 @@ export default function App() {
             </div>
           </button>
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="tertiary" isDisabled={busy} onPress={openManual}>
+            <Button size="sm" variant="tertiary" isDisabled={busy} onPress={() => setBulkOpen(true)}>
+              <Layers className="size-4" />
+              {t("Bulk changes")}
+            </Button>
+            <Button size="sm" variant="tertiary" isDisabled={busy} onPress={() => { setBulkOpen(false); openManual(); }}>
               <Link2 className="size-4" />
               {t("Manual upload")}
             </Button>

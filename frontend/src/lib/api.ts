@@ -2,6 +2,12 @@ import type {
   AdLinks,
   AppErrorInfo,
   Area,
+  BulkChange,
+  BulkFilters,
+  BulkMeta,
+  BulkOperation,
+  BulkSearchResult,
+  BulkTask,
   JobEvent,
   JobSnapshot,
   LedgerRow,
@@ -116,7 +122,7 @@ export const api = {
     }),
   /** Which ads the pasted text links to (parsed by the backend, exactly like the upload). */
   adLinks: (text: string) => request<AdLinks>("/api/manual/links", { method: "POST", body: JSON.stringify({ text }) }),
-  /** Manual upload: read the linked ads and add them to the CRM straight away (no duplicate checks, no review). */
+  /** Manual upload: read the linked ads and add them to the CRM straight away (no review; a property the CRM has is updated). */
   startManual: (text: string, testRun = false) =>
     request<JobSnapshot>("/api/manual", { method: "POST", body: JSON.stringify({ text, test_run: testRun }) }),
   cancel: (id: string) => request<{ ok: boolean }>(`/api/jobs/${id}/cancel`, { method: "POST" }),
@@ -127,6 +133,45 @@ export const api = {
       body: JSON.stringify({ ids }),
     }),
   logs: () => request<LogEntry[]>("/api/logs"),
+
+  // Bulk editor: CRM listings found with filters, exported to .xlsx or changed together (preview first).
+  bulkMeta: () => request<BulkMeta>("/api/bulk/meta"),
+  bulkSearch: (filters: BulkFilters) =>
+    request<BulkSearchResult>("/api/bulk/search", { method: "POST", body: JSON.stringify(filters) }),
+  bulkPreview: (ids: number[], operation: BulkOperation) =>
+    request<{ token: string; changes: BulkChange[] }>("/api/bulk/preview", {
+      method: "POST",
+      body: JSON.stringify({ ids, operation }),
+    }),
+  bulkApply: (token: string, confirm: number) =>
+    request<BulkTask>("/api/bulk/apply", { method: "POST", body: JSON.stringify({ token, confirm }) }),
+  bulkTask: () => request<BulkTask | null>("/api/bulk/task"),
+  /** The chosen listings (all of the last search when `ids` is empty) as an .xlsx file. */
+  bulkExport: async (ids: number[], columns: string[], lang: string): Promise<Blob> => {
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE}/api/bulk/export`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, columns, lang }),
+      });
+    } catch (err) {
+      throw networkError("/api/bulk/export", err);
+    }
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new ApiError(
+        body?.error || {
+          code: `HTTP_${res.status}`,
+          title: { en: "Something went wrong", el: "Κάτι πήγε στραβά" },
+          message: { en: `The export failed (HTTP ${res.status}).`, el: `Η εξαγωγή απέτυχε (HTTP ${res.status}).` },
+          time: new Date().toISOString(),
+        },
+        res.status,
+      );
+    }
+    return res.blob();
+  },
 };
 
 /** Subscribe to a job's live events. Reconnects automatically. Returns an unsubscribe function. */

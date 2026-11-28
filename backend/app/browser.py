@@ -716,6 +716,25 @@ class BrowserSession:
     def execute(self, script: str, *args):
         return self._with_restart(lambda: self.driver.execute_script(script, *args))
 
+    def clear_cookies(self, domain: str) -> int:
+        """Delete the cookies of ``domain`` (and its subdomains), e.g. a bot-protection token the site has
+        flagged, so the next page load gets a fresh one. Returns how many were deleted."""
+        if not self.driver:
+            return 0
+        try:
+            cookies = self.driver.execute_cdp_cmd("Network.getAllCookies", {}).get("cookies") or []
+            gone = 0
+            for cookie in cookies:
+                if domain in (cookie.get("domain") or ""):
+                    self.driver.execute_cdp_cmd("Network.deleteCookies", {
+                        "name": cookie["name"], "domain": cookie["domain"], "path": cookie.get("path") or "/"})
+                    gone += 1
+            log.info("Deleted %s cookies of %s", gone, domain)
+            return gone
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Could not delete the cookies of %s: %s", domain, exc)
+            return 0
+
     def fetch(self, url: str, method: str = "GET", headers: Optional[dict] = None, body: Optional[str] = None,
               timeout: float = 45) -> FetchResult:
         """``fetch()`` from inside the current page (same origin, browser cookies)."""

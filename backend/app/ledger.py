@@ -38,6 +38,21 @@ CREATE TABLE IF NOT EXISTS submissions (
     deleted_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_submissions_uid ON submissions(uid);
+-- Bulk changes made with the bulk editor (app/bulk.py): one row per record changed, with the values before.
+CREATE TABLE IF NOT EXISTS bulk_changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    target TEXT NOT NULL,            -- 'listing' | 'contact'
+    crm_id INTEGER,
+    crm_code TEXT,
+    before TEXT,
+    after TEXT,
+    status TEXT NOT NULL,            -- 'done' | 'failed' | 'dry_run'
+    error TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_bulk_batch ON bulk_changes(batch_id);
 """
 
 
@@ -112,6 +127,19 @@ class Ledger:
         query += " ORDER BY id DESC LIMIT ?"
         with self._lock, self._connect() as db:
             return [dict(r) for r in db.execute(query, (limit,)).fetchall()]
+
+    def log_bulk(self, *, batch_id: str, operation: str, target: str, crm_id: Optional[int], crm_code: Optional[str],
+                 before: str, after: str, status: str, error: Optional[str] = None) -> None:
+        with self._lock, self._connect() as db:
+            db.execute(
+                "INSERT INTO bulk_changes (batch_id, operation, target, crm_id, crm_code, before, after, status, error,"
+                " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (batch_id, operation, target, crm_id, crm_code, before, after, status, error, _now()),
+            )
+
+    def bulk_list(self, limit: int = 500) -> list[dict]:
+        with self._lock, self._connect() as db:
+            return [dict(r) for r in db.execute("SELECT * FROM bulk_changes ORDER BY id DESC LIMIT ?", (limit,))]
 
     def customer_still_used(self, customer_id: int, exclude_row: int) -> bool:
         """True when another live listing we created points to the same contact."""

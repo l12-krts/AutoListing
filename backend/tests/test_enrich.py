@@ -126,6 +126,7 @@ def test_cross_site_duplicates_merge_into_richer_ad(xe_raw, spitogatos_raw):
     b.size_sqm, b.price, b.images = 37, 119000, b.images[:2]  # the same flat, cheaper on spitogatos
     b.property_type, b.floor = a.property_type, a.floor
     b.location.area, b.location.subarea = a.location.area, a.location.subarea
+    b.location.lat, b.location.lng = a.location.lat + 0.0005, a.location.lng  # ~55 m apart on the map
     b.owner.phone = a.owner.phone
     a.energy_class, b.energy_class = None, "Β"
     mark_cross_site_duplicates([a, b])
@@ -142,3 +143,11 @@ def test_owners_different_properties_are_kept(xe_raw, spitogatos_raw):
     b.owner.phone = a.owner.phone
     mark_cross_site_duplicates([a, b])
     assert a.status == b.status == "found" and not a.other_urls
+
+
+def test_owner_found_by_email_when_the_phone_is_new(tmp_path, xe_raw):
+    listing = _listing(xe_raw[0])
+    listing.owner.email = "Owner@Example.com"  # the CRM refuses a second contact with the same e-mail
+    crm = FakeCRM(customers={"owner@example.com": [{"Customerid": 88, "Lastname": "ΠΑΠΑΣ"}]})
+    DuplicateChecker(crm, Ledger(tmp_path / "l.db")).check(listing)
+    assert listing.crm.existing_customer_id == 88

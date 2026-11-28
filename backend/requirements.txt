@@ -17,4 +17,5 @@ Pillow>=11
 --only-binary=llama-cpp-python
 llama-cpp-python==0.3.36
 setuptools>=70
+openpyxl==3.1.5  # .xlsx export of CRM listings (bulk editor)
 pytest>=8

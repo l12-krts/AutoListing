@@ -57,8 +57,34 @@ def test_short_and_abbreviated_surnames_are_not_surnames():
 
 def test_rule_based_without_the_model():
     assert names.rule_based(["maria"], ["kon"]).as_json() == {"name": "ΜΑΡΙΑ", "lastname": "ΙΔΙΩΤΗΣ", "gender": "female"}
-    assert names.rule_based(["georgios"], ["ioannou"]).as_json() == {"name": "ΓΕΩΡΓΙΟΣ", "lastname": "IOANNOU", "gender": "male"}
+    # a Greek owner's name is all in Greek, never a Greek first name with a Latin surname
+    assert names.rule_based(["georgios"], ["ioannou"]).as_json() == {"name": "ΓΕΩΡΓΙΟΣ", "lastname": "ΙΩΑΝΝΟΥ", "gender": "male"}
     assert names.rule_based(["Αλεξ"], ["Πέτρου"]).as_json() == {"name": "ΑΛΕΞ", "lastname": "ΠΕΤΡΟΥ", "gender": None}
+    assert names.rule_based(["Euaggelos"], ["Zervas"]).as_json() == {"name": "ΕΥΑΓΓΕΛΟΣ", "lastname": "ΖΕΡΒΑΣ", "gender": "male"}
+    assert names.rule_based(["Kostas"], ["Papageorgiou"]).as_json()["lastname"] == "ΠΑΠΑΓΕΩΡΓΙΟΥ"
+    assert names.rule_based(["Dimitrhs"], ["Nikolaidhs"]).as_json()["lastname"] == "ΝΙΚΟΛΑΙΔΗΣ"
+    assert names.rule_based(["Chrysa"], ["Bakas"]).as_json()["lastname"] == "ΜΠΑΚΑΣ"
+
+
+def test_greek_spelling_without_the_model():
+    assert names.to_greek("Ioannou", surname=True) == "ΙΩΑΝΝΟΥ"
+    assert names.to_greek("Theodorou", surname=True) == "ΘΕΟΔΩΡΟΥ"
+    assert names.to_greek("Mitsotakh", surname=True) == "ΜΙΤΣΟΤΑΚΗ"
+    assert names.to_greek("Papadopoulou-Ioannou", surname=True) == "ΠΑΠΑΔΟΠΟΥΛΟΥ-ΙΩΑΝΝΟΥ"
+    assert names.to_greek("Ζέρβας") == "ΖΕΡΒΑΣ"
+
+
+def test_gender_of_names_the_list_does_not_have():
+    # women were addressed as Κύριε when the first name was not in the list
+    assert names.guess_gender("ΒΙΚΥ", "ΛΑΜΠΡΟΥ") == "female"
+    assert names.guess_gender("ΜΑΡΓΙΕΤΤΑ", None) == "female"
+    assert names.guess_gender("ΑΠΟΣΤΟΛΗΣ", "ΙΩΑΝΝΟΥ") == "male"
+    assert names.guess_gender(None, "ΜΗΤΣΟΤΑΚΗ") == "female"  # from the surname when there is no first name
+    assert names.guess_gender(None, "ΠΑΠΑΔΟΠΟΥΛΟΥ") == "female"
+    assert names.guess_gender(None, "ΙΩΑΝΝΟΥ") is None  # men have it too
+    assert names.guess_gender("JOHN", "ADAMS", foreign=True) is None
+    assert names.rule_based(["Margietta"], []).as_json() == {"name": "ΜΑΡΓΙΕΤΤΑ", "lastname": "ΙΔΙΩΤΗΣ", "gender": "female"}
+    assert names.rule_based(["Vicky"], ["Papadopoulou"]).gender == "female"
 
 
 def test_foreign_names_are_recognised():
@@ -70,6 +96,9 @@ def test_foreign_names_are_recognised():
     assert names.forced_origin(["Γιάννης"], []) is True
     assert names.forced_origin(["Peter"], ["Miller"]) is None  # the model tells
     assert names.forced_origin(["Anna"], []) is True  # a Greek first name and nothing else
+    assert names.forced_origin(["Effie"], ["Mitsotaki"]) is True  # a Greek surname beats a foreign-looking name
+    assert names.forced_origin(["Margietta"], []) is True  # one name, nothing foreign about it
+    assert names.forced_origin(["Euaggelos"], ["Zervas"]) is True
 
 
 def test_rule_based_keeps_foreign_names_in_latin_capitals():
@@ -122,6 +151,10 @@ def test_owner_name_uses_the_model_and_falls_back(monkeypatch):
     monkeypatch.setattr(model, "ask", lambda first, last: names.OwnerName("ΓΕΩΡΓΙΟΣ", "ΙΩΑΝΝΟΥ", "male", "model"))
     assert model.owner_name(Owner(name="georgios ioannou")).as_json() == {
         "name": "ΓΕΩΡΓΙΟΣ", "lastname": "ΙΩΑΝΝΟΥ", "gender": "male"}
+
+    # a first name the list does not have: the gender follows how Greek names end, not the model's guess
+    monkeypatch.setattr(model, "ask", lambda first, last: names.OwnerName("ΒΙΚΥ", "ΛΑΜΠΡΟΥ", "male", "model"))
+    assert model.owner_name(Owner(name="Viky Lamprou")).gender == "female"
 
     def broken(first, last):
         raise RuntimeError("out of memory")

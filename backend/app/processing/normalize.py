@@ -145,6 +145,28 @@ def parse_date(value) -> Optional[str]:
     return None
 
 
+def xe_context(ld: dict, detail: dict) -> Optional[str]:
+    """The wider places of an xe.gr ad: "Περιφερειακή ενότητα Κεντρικού Τομέα Αθηνών", and the formatted
+    address ("…, Αθήνα 115 26, Ελλάδα")."""
+    address = ((ld.get("mainEntity") or {}).get("address") or {}) if isinstance(ld, dict) else {}
+    parts = [address.get("addressRegion"), detail.get("show_formatted_address_for_default_locale")]
+    return ", ".join(p for p in parts if isinstance(p, str) and p.strip()) or None
+
+
+def spitogatos_context(levels: dict) -> Optional[str]:
+    """The wider places of a spitogatos.gr ad: the names of its levels above the neighbourhood
+    ("Αττική", "Αθήνα - Κέντρο")."""
+    names = []
+    for level in ("1", "2", "3"):
+        item = levels.get(level) or levels.get(int(level)) or {}
+        if isinstance(item, dict):
+            names += [item.get("name"), (item.get("searchNames") or {}).get("parentName")]
+    lvl4 = levels.get("4") or levels.get(4) or {}
+    if isinstance(lvl4, dict):
+        names.append((lvl4.get("searchNames") or {}).get("parentName"))
+    return ", ".join(dict.fromkeys(n for n in names if isinstance(n, str) and n.strip())) or None
+
+
 def split_area(text: Optional[str]) -> tuple[Optional[str], Optional[str]]:
     """'Χαλάνδρι (Άνω Πάτημα)' -> ('Χαλάνδρι', 'Άνω Πάτημα')."""
     if not text:
@@ -390,6 +412,7 @@ def normalize_xe(raw: dict, transaction: str = "sale", category: str = "resident
             area=area, subarea=subarea, address=exact_address or merged.get("address"),
             street=addr.get("street"), street_no=addr.get("street_no"), zipcode=addr.get("zipcode"),
             lat=merged.get("geo_lat"), lng=merged.get("geo_lng"), exact=not merged.get("geo_is_address_hidden", True),
+            context=xe_context(ld, d),
         ),
         created_at=parse_date(d.get("creation_date")) or parse_date(ld.get("datePosted"))
         or parse_date(d.get("publication_start_date")),
@@ -562,6 +585,7 @@ def normalize_spitogatos(raw: dict, transaction: str = "sale") -> Listing:
             area=area, subarea=subarea, address=d.get("streetAddress"),
             street=addr.get("street"), street_no=addr.get("street_no"), zipcode=addr.get("zipcode"),
             lat=d.get("latitude"), lng=d.get("longitude"), exact=(d.get("geocodeType") == "exact"),
+            context=spitogatos_context(levels),
         ),
         created_at=parse_date(d.get("uploaded")) or parse_date(d.get("firstPublishDate")),
         published_at=d.get("firstPublishDate") or d.get("uploaded"),

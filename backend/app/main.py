@@ -9,11 +9,12 @@ from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from . import __version__
 from .browser import chrome_major_version, find_chrome
+from .bulk import COLUMNS, DEFAULT_COLUMNS, STATUSES, BulkFilters, BulkOperation, bulk
 from .captcha import solver_ready
 from .config import settings_store
 from .entry.crm import CRMClient
@@ -22,7 +23,7 @@ from .i18n import L
 from .ledger import ledger
 from .models import Owner, SearchCriteria
 from .name_model import name_model, runtime_ready
-from .pipeline import LOG_BUFFER, delete_created, manager
+from .pipeline import LOG_BUFFER, delete_created, make_crm, manager
 from .processing.links import parse_links
 from .processing.vocab import FEATURE_LABELS, PROPERTY_TYPES, SEARCHABLE_TYPES
 
@@ -273,6 +274,104 @@ async def job_events(job_id: str, request: Request, after: int = -1):
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# --- bulk editor: find CRM listings, export them, change many at once (app/bulk.py) ------
+
+def _bulk_crm() -> CRMClient:
+    crm = make_crm(settings_store.get())
+    crm.login()
+    return crm
+
+
+@app.get("/api/bulk/meta")
+def bulk_meta():
+    crm = _bulk_crm()
+    try:
+        agents = bulk.agents(crm)
+    finally:
+        crm.close()
+    return {
+        "statuses": [{"id": i, "name": name} for i, name in STATUSES],
+        "agents": agents,
+        "columns": [{"key": k, "en": v[0], "el": v[1]} for k, v in COLUMNS.items()],
+        "fields": bulk.fields(),
+        "default_columns": DEFAULT_COLUMNS,
+        "dry_run": settings_store.get().dry_run,
+    }
+
+
+@app.post("/api/bulk/search")
+def bulk_search(body: BulkFilters):
+    crm = _bulk_crm()
+    try:
+        return bulk.search(crm, body)
+    finally:
+        crm.close()
+
+
+class BulkValuesRequest(BaseModel):
+    ids: list[int]
+    columns: list[str]
+    lang: str = "el"
+
+
+@app.post("/api/bulk/values")
+def bulk_values(body: BulkValuesRequest):
+    return bulk.values(_bulk_crm, body.ids, body.columns, body.lang)
+
+
+@app.get("/api/bulk/reading")
+def bulk_reading():
+    return bulk.reading
+
+
+class BulkExportRequest(BaseModel):
+    ids: list[int] = []
+    columns: list[str] = []
+    lang: str = "el"
+
+
+@app.post("/api/bulk/export")
+def bulk_export(body: BulkExportRequest):
+    content = bulk.export(body.ids, body.columns, body.lang, settings_store.get().crm_base_url.rstrip("/"), _bulk_crm)
+    return Response(content=content, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="listings.xlsx"'})
+
+
+class BulkPreviewRequest(BaseModel):
+    ids: list[int]
+    operation: BulkOperation
+    lang: str = "el"
+
+
+@app.post("/api/bulk/preview")
+def bulk_preview(body: BulkPreviewRequest):
+    return bulk.preview(body.ids, body.operation, body.lang, _bulk_crm)
+
+
+class BulkApplyRequest(BaseModel):
+    token: str
+    confirm: int  # the number of changes the user confirmed
+
+
+@app.post("/api/bulk/apply")
+def bulk_apply(body: BulkApplyRequest):
+    if manager.active():
+        raise AppError("BUSY", L("Already working", "Εκτελείται ήδη"),
+                       L("Wait for the current task to finish first.", "Περιμένετε πρώτα να τελειώσει η τρέχουσα εργασία."))
+    task = bulk.apply(_bulk_crm(), ledger, settings_store.get(), body.token, body.confirm)
+    return task.snapshot()
+
+
+@app.get("/api/bulk/task")
+def bulk_task():
+    return bulk.task.snapshot() if bulk.task else None
+
+
+@app.get("/api/bulk/log")
+def bulk_log(limit: int = 500):
+    return ledger.bulk_list(limit)
 
 
 # --- ledger / developer tools ----------------------------------------------------------

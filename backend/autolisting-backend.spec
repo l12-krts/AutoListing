@@ -12,6 +12,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, co
 hiddenimports = (
     collect_submodules("uvicorn")  # protocol/loop implementations are picked at runtime
     + collect_submodules("app")
+    + collect_submodules("openpyxl")  # imported only when a list is exported to .xlsx
     + ["setuptools._distutils.version"]  # undetected_chromedriver imports distutils
 )
 
