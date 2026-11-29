@@ -1,3 +1,4 @@
+import { MotionConfig } from "motion/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
@@ -9,7 +10,10 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <LangProvider>
       <AppProvider>
-        <App />
+        {/* Reduced motion: motion drops movement and keeps fades (CSS transitions use motion-reduce:). */}
+        <MotionConfig reducedMotion="user">
+          <App />
+        </MotionConfig>
       </AppProvider>
     </LangProvider>
   </StrictMode>,

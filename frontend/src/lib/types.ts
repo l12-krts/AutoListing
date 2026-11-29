@@ -302,9 +302,40 @@ export interface BulkFilters {
   address?: string | null;
   owner?: string | null;
   limit: number;
+  /** The columns the answer's rows carry (those the grid rows have; the rest come page by page). */
+  columns?: string[];
+  lang?: string;
 }
 
-export type BulkKind = "price" | "status" | "owner_agent" | "service_agent" | "street" | "contact_name" | "delete";
+export type BulkKind = "price" | "status" | "owner_agent" | "service_agent" | "street" | "contact_name" | "delete" | "fields";
+
+/** What a field of the catalog holds (decides the actions and the value input). */
+export type FieldKind = "number" | "decimal" | "text" | "longtext" | "bool" | "choice" | "date";
+export type EditAction = "set" | "clear" | "replace" | "prepend" | "append" | "add" | "percent";
+
+/** A field of a CRM listing that the table can show and (when `editable`) the field editor can change. */
+export interface BulkField {
+  /** `code`… (computed columns), `f:<form key>`, `d:<read-only key>`, `t:<tag id>`, `e:<owner link key>`. */
+  key: string;
+  en: string;
+  el: string;
+  group: string;
+  kind: FieldKind;
+  editable: boolean;
+  /** The grid rows have it (no ListingDetailsFull read needed). */
+  in_row: boolean;
+  options: { value: string; label: string }[] | null;
+  /** Offered as a column of the table / file. */
+  column: boolean;
+}
+
+export interface FieldEdit {
+  field: string;
+  action: EditAction;
+  value?: string | number | boolean | null;
+  find?: string;
+  replace?: string;
+}
 
 export interface BulkOperation {
   kind: BulkKind;
@@ -315,23 +346,35 @@ export interface BulkOperation {
   find?: string;
   replace?: string;
   office_format?: boolean;
+  edits?: FieldEdit[];
 }
 
 export interface BulkMeta {
   statuses: { id: number; name: string }[];
   agents: { id: number; name: string }[];
   columns: { key: string; en: string; el: string }[];
+  fields: BulkField[];
+  /** Names of the field groups (BulkField.group). */
+  groups: Record<string, { en: string; el: string }>;
   default_columns: string[];
   dry_run: boolean;
 }
 
+export type BulkCell = string | number | null;
+
 /** One listing of the CRM search, by column key (plus its CRM id in `_id`). */
-export type BulkRow = { _id: number } & Record<string, string | number | null>;
+export type BulkRow = { _id: number } & Record<string, BulkCell>;
 
 export interface BulkSearchResult {
   rows: BulkRow[];
   total: number;
   truncated: boolean;
+}
+
+/** Progress of the ListingDetailsFull reads the backend is doing (values, export, preview). */
+export interface BulkReading {
+  done: number;
+  total: number;
 }
 
 export interface BulkChange {
@@ -341,6 +384,8 @@ export interface BulkChange {
   label: string;
   before: string;
   after: string;
+  /** Field edits: every field that changes on this listing. */
+  fields?: { key: string; en: string; el: string; before: string; after: string }[];
 }
 
 export interface BulkTask {

@@ -1,5 +1,5 @@
-import { Button, Card, Chip, Toast, toast, Tooltip } from "@heroui/react";
-import { Code2, KeyRound, Languages, Layers, Link2, Moon, Settings as SettingsIcon, Sun } from "lucide-react";
+import { Badge, Button, Segment, SegmentedControl, Toaster, Tooltip, TooltipTrigger } from "krts.ui";
+import { Code2, KeyRound, Layers, Link2, Moon, Search, Settings as SettingsIcon, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp } from "./components/AppContext";
@@ -13,12 +13,16 @@ import { ReviewView } from "./components/ReviewView";
 import { RunView } from "./components/RunView";
 import { SearchForm } from "./components/SearchForm";
 import { SettingsDialog } from "./components/SettingsDialog";
+import { Panel, warnToast } from "./components/ui";
 import { useJob } from "./hooks/useJob";
 import { api } from "./lib/api";
 import { useT } from "./lib/i18n";
 import type { AppErrorInfo, Listing, SearchCriteria } from "./lib/types";
 
 const JOB_KEY = "autolisting.jobId";
+const EASE_OUT = [0.23, 1, 0.32, 1] as const;
+
+type Tab = "search" | "manual" | "bulk";
 
 function useTheme() {
   const [dark, setDark] = useState<boolean>(() => {
@@ -43,6 +47,18 @@ function useTheme() {
   return [dark, setDark] as const;
 }
 
+/** An icon button with a tooltip (the header's small controls). */
+function IconAction({ label, onPress, children }: { label: string; onPress: () => void; children: React.ReactNode }) {
+  return (
+    <TooltipTrigger delay={400}>
+      <Button size="sm" variant="ghost" isIconOnly aria-label={label} onPress={onPress}>
+        {children}
+      </Button>
+      <Tooltip placement="bottom">{label}</Tooltip>
+    </TooltipTrigger>
+  );
+}
+
 export default function App() {
   const { devMode, settings, setSettingsOpen, showError, setDevPanelOpen } = useApp();
   const { t, tx, tn, lang, setLang } = useT();
@@ -62,7 +78,7 @@ export default function App() {
   const [showList, setShowList] = useState(false);
   // "manual": the manual upload form (paste ad links) instead of the search form.
   const [mode, setMode] = useState<"search" | "manual">("search");
-  // The bulk editor (CRM lists and bulk changes) is shown over everything else while open.
+  // The bulk editor (CRM lists and bulk changes) is shown instead of the search while open.
   const [bulkOpen, setBulkOpen] = useState(false);
   const [manualText, setManualText] = useState("");
   // The search to go back to when leaving the manual upload form.
@@ -70,10 +86,7 @@ export default function App() {
 
   const onWarning = useCallback(
     (w: AppErrorInfo) => {
-      toast.warning(tx(w.title), {
-        description: tx(w.message),
-        actionProps: { children: t("Details"), onPress: () => showError(w), variant: "tertiary" },
-      });
+      warnToast(tx(w.title), { description: tx(w.message), action: { label: t("Details"), onPress: () => showError(w) } });
     },
     [showError, t, tx],
   );
@@ -188,35 +201,47 @@ export default function App() {
   const state = job.state;
   const busy = state === "running" || state === "submitting";
   const hasListings = job.listings.length > 0;
+  const tab: Tab = bulkOpen ? "bulk" : mode;
+
+  const goTo = (next: Tab) => {
+    if (next === tab) return;
+    if (next === "bulk") {
+      setBulkOpen(true);
+      return;
+    }
+    setBulkOpen(false);
+    if (next === "manual" && mode !== "manual") openManual();
+    if (next === "search" && mode === "manual") leaveManual();
+  };
+
   const formKey = mode === "manual" ? "manual" : "search";
   const form =
     mode === "manual" ? (
-      <ManualUpload text={manualText} onTextChange={setManualText} onStart={startManual} onBack={leaveManual} busy={starting} />
+      <ManualUpload text={manualText} onTextChange={setManualText} onStart={startManual} busy={starting} />
     ) : (
       <SearchForm onStart={start} busy={starting} />
     );
 
   let view: React.ReactNode;
   let key: string;
-  if (bulkOpen && !needsSetup) {
-    key = "bulk";
-    view = <BulkEditor onBack={() => setBulkOpen(false)} />;
-  } else if (needsSetup) {
+  if (needsSetup) {
     key = "setup";
     view = (
-      <Card className="mx-auto max-w-lg">
-        <Card.Header>
-          <Card.Title>{t("Welcome to AutoListing")}</Card.Title>
-          <Card.Description>{t("Connect your Forte Based CRM to start uploading listings.")}</Card.Description>
-        </Card.Header>
-        <Card.Footer>
-          <Button onPress={() => setSettingsOpen(true)}>
-            <KeyRound className="size-4" />
+      <Panel
+        className="mx-auto max-w-lg"
+        title={t("Welcome to AutoListing")}
+        subtitle={t("Connect your Forte Based CRM to start uploading listings.")}
+      >
+        <div>
+          <Button variant="primary" size="sm" onPress={() => setSettingsOpen(true)} startContent={<KeyRound className="size-4" />}>
             {t("Connect the CRM")}
           </Button>
-        </Card.Footer>
-      </Card>
+        </div>
+      </Panel>
     );
+  } else if (bulkOpen) {
+    key = "bulk";
+    view = <BulkEditor />;
   } else if (!jobId || (!job.snapshot && !state)) {
     key = formKey;
     view = form;
@@ -296,72 +321,84 @@ export default function App() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <header className="sticky top-0 z-30 border-b border-separator bg-background">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3">
-          <button type="button" className="flex items-center gap-3 text-left" onClick={() => { if (!busy) { setBulkOpen(false); newSearch(); } }}>
-            <img src="./icon.svg" alt="" className="size-9" />
-            <div>
-              <div className="font-semibold leading-tight">AutoListing</div>
-              <div className="text-xs text-muted">{t("Part of the ISC toolchain")}</div>
+      <header className="sticky top-0 z-30 border-b border-line-subtle bg-bg">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5 sm:px-6">
+          <button
+            type="button"
+            className="flex items-center gap-2.5 rounded-[10px] text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            onClick={() => {
+              if (!busy) {
+                setBulkOpen(false);
+                newSearch();
+              }
+            }}
+          >
+            <img src="./icon.svg" alt="" className="size-8" />
+            <div className="leading-tight">
+              <div className="font-semibold tracking-[-0.01em]">AutoListing</div>
+              <div className="text-[11px] text-fg-subtle">{t("Part of the ISC toolchain")}</div>
             </div>
           </button>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="tertiary" isDisabled={busy} onPress={() => setBulkOpen(true)}>
-              <Layers className="size-4" />
-              {t("Bulk changes")}
-            </Button>
-            <Button size="sm" variant="tertiary" isDisabled={busy} onPress={() => { setBulkOpen(false); openManual(); }}>
-              <Link2 className="size-4" />
-              {t("Manual upload")}
-            </Button>
-            {devMode ? (
-              <Button size="sm" variant="tertiary" onPress={() => setDevPanelOpen(true)}>
-                <Code2 className="size-4" />
-                {t("Developer")}
-              </Button>
-            ) : null}
+
+          {needsSetup ? null : (
+            <SegmentedControl
+              aria-label={t("What to do")}
+              selectedKeys={[tab]}
+              onSelectionChange={(keys) => {
+                const next = [...keys][0];
+                if (next) goTo(next as Tab);
+              }}
+              className="order-3 w-full max-w-full md:order-none md:w-fit [&>*]:flex-1"
+            >
+              <Segment id="search" isDisabled={busy && tab !== "search"} className="min-w-0 overflow-hidden px-2.5 sm:px-3.5 [&>span:last-child]:min-w-0 [&>span:last-child]:max-w-full">
+                <Search className="hidden size-4 shrink-0 sm:block" />
+                <span className="truncate">{t("Search")}</span>
+              </Segment>
+              <Segment id="manual" isDisabled={busy && tab !== "manual"} className="min-w-0 overflow-hidden px-2.5 sm:px-3.5 [&>span:last-child]:min-w-0 [&>span:last-child]:max-w-full">
+                <Link2 className="hidden size-4 shrink-0 sm:block" />
+                <span className="truncate">{t("Add by link")}</span>
+              </Segment>
+              <Segment id="bulk" isDisabled={busy && tab !== "bulk"} className="min-w-0 overflow-hidden px-2.5 sm:px-3.5 [&>span:last-child]:min-w-0 [&>span:last-child]:max-w-full">
+                <Layers className="hidden size-4 shrink-0 sm:block" />
+                <span className="truncate">{t("Bulk changes")}</span>
+              </Segment>
+            </SegmentedControl>
+          )}
+
+          <div className="flex items-center gap-1">
             {settings?.dry_run ? (
-              <Chip size="sm" color="warning" variant="soft">
+              <Badge tone="warning" dot className="mr-1">
                 {t("Dry run")}
-              </Chip>
+              </Badge>
             ) : null}
-            <Tooltip delay={300}>
-              <Tooltip.Trigger>
-                <Button size="sm" variant="ghost" aria-label={t("Language")} onPress={() => setLang(lang === "el" ? "en" : "el")}>
-                  <Languages className="size-4" />
-                  {lang === "el" ? "EN" : "ΕΛ"}
-                </Button>
-              </Tooltip.Trigger>
-              <Tooltip.Content>{lang === "el" ? "Switch to English" : "Αλλαγή σε Ελληνικά"}</Tooltip.Content>
-            </Tooltip>
-            <Tooltip delay={300}>
-              <Tooltip.Trigger>
-                <Button isIconOnly size="sm" variant="ghost" aria-label={t("Toggle dark mode")} onPress={() => setDark(!dark)}>
-                  {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-                </Button>
-              </Tooltip.Trigger>
-              <Tooltip.Content>{dark ? t("Light mode") : t("Dark mode")}</Tooltip.Content>
-            </Tooltip>
-            <Tooltip delay={300}>
-              <Tooltip.Trigger>
-                <Button isIconOnly size="sm" variant="ghost" aria-label={t("Settings")} onPress={() => setSettingsOpen(true)}>
-                  <SettingsIcon className="size-4" />
-                </Button>
-              </Tooltip.Trigger>
-              <Tooltip.Content>{t("Settings")}</Tooltip.Content>
-            </Tooltip>
+            {devMode ? (
+              <IconAction label={t("Developer")} onPress={() => setDevPanelOpen(true)}>
+                <Code2 className="size-4" />
+              </IconAction>
+            ) : null}
+            <TooltipTrigger delay={400}>
+              <Button size="sm" variant="ghost" aria-label={t("Language")} onPress={() => setLang(lang === "el" ? "en" : "el")} className="px-2.5 text-[13px] font-medium">
+                {lang === "el" ? "EN" : "ΕΛ"}
+              </Button>
+              <Tooltip placement="bottom">{lang === "el" ? "Switch to English" : "Αλλαγή σε Ελληνικά"}</Tooltip>
+            </TooltipTrigger>
+            <IconAction label={dark ? t("Light mode") : t("Dark mode")} onPress={() => setDark(!dark)}>
+              {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            </IconAction>
+            <IconAction label={t("Settings")} onPress={() => setSettingsOpen(true)}>
+              <SettingsIcon className="size-4" />
+            </IconAction>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 px-6 py-8">
-        <AnimatePresence mode="wait">
+      <main className="flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={key}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.2 }}
+            initial={{ opacity: 0, transform: "translateY(6px)" }}
+            animate={{ opacity: 1, transform: "translateY(0px)", transition: { duration: 0.2, ease: EASE_OUT } }}
+            exit={{ opacity: 0, transition: { duration: 0.1, ease: "easeOut" } }}
           >
             {view}
           </motion.div>
@@ -372,7 +409,7 @@ export default function App() {
       <SettingsDialog />
       {devMode ? <DevPanel logs={job.logs} job={job.snapshot} /> : null}
       <ErrorDialog />
-      <Toast.Provider placement="bottom end" />
+      <Toaster position="bottom-right" />
     </div>
   );
 }

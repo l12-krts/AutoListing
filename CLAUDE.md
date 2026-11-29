@@ -10,7 +10,7 @@ AutoListing is a desktop app for a Greek real estate office (React Real Estate, 
 
 Pipeline: **Scraping → Processing → Entry**, orchestrated by `backend/app/pipeline.py`.
 
-**Manual upload** (header button → `ManualUpload.tsx`, `POST /api/manual`, `pipeline.run_manual`): the user
+**Manual upload** (header nav "Add by link" → `ManualUpload.tsx`, `POST /api/manual`, `pipeline.run_manual`): the user
 pastes xe.gr / spitogatos.gr ad links (`processing/links.py` parses them; `POST /api/manual/links` previews)
 and each ad is read and added straight away (job `kind: "manual"`). No search, no private filter and no
 review, but the same matching as a search (`pipeline._match_listing(check_area=False)`): an ad of a property
@@ -19,10 +19,17 @@ with both links (`mark_cross_site_duplicates`). The CRM location, office default
 apply as in a search. A link that cannot be read becomes a failed placeholder `Listing` (empty
 `property_type_label`, see `isUnreadAd`).
 
-**Bulk editor** (header button → `BulkEditor.tsx`, `/api/bulk/*`, `app/bulk.py`): finds CRM listings with the
-panel grid's own search (`EstateSvc::SearchRequest`), downloads them as .xlsx with chosen columns (openpyxl),
-and changes many at once: price, status, responsible agent, service agent, street find & replace, contact
-names, delete. See the hard rules below for how it may touch records.
+**Bulk editor** (header nav "Bulk changes" → `BulkEditor.tsx` + `components/bulk/`, `/api/bulk/*`, `app/bulk.py`):
+finds CRM listings with the panel grid's own search (`EstateSvc::SearchRequest`), downloads them as .xlsx with
+chosen columns (openpyxl), and changes many at once: price, status, responsible agent, service agent, street
+find & replace, contact names, delete, and **field edits** (`kind: "fields"`: rows of field → action → value
+over any editable field of `processing/crm_fields.py`, saved in one form save per listing). Columns and fields
+come from `GET /api/bulk/meta` (`fields` catalog + `groups`); the column picker (`bulk/ColumnPicker.tsx`) and
+the field editor (`bulk/FieldEditor.tsx`) search it in both languages. Search rows carry only the columns the
+grid rows have; the table asks `POST /api/bulk/values` for the visible page's other columns (ListingDetailsFull,
+read 6 at a time, cached until the next search) and polls `GET /api/bulk/reading` for the progress, shown on the
+table and on the export / preview buttons. The preview lists each field's before → after (long texts cut where
+they differ, `bulk.clip_pair`). See the hard rules below for how it may touch records.
 
 ```
 backend/app/
@@ -42,7 +49,7 @@ backend/app/
   main.py           FastAPI routes + SSE event stream; run.py starts uvicorn on 127.0.0.1
 frontend/
   electron/main.cjs spawns the backend on a free port, loads dist/index.html?api=<url>
-  src/              React 19 + HeroUI v3 + Tailwind v4 + motion
+  src/              React 19 + krts.ui + Tailwind v4 + motion; font Allo GR (src/assets/fonts, OFL)
 ```
 
 ## Commands
@@ -268,13 +275,27 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
 
 ## Frontend conventions
 
-* HeroUI **v3** (compound components: `Card.Header`, `Modal.Backdrop/Container/Dialog`, …). Use default
-  HeroUI styling. No custom component CSS, no glassmorphism (never `variant="blur"` backdrops). Layout
-  with Tailwind utility classes only. Animations with `motion/react`.
-* `ComboBox.InputGroup` renders the input inside its **last** child, the trigger: keep `<ComboBox.Trigger>`
-  last and put a spinner inside it, never swap it out (the input remounts and loses focus while typing).
+* UI library: **krts.ui** (`npm i krts.ui`, React Aria + Tailwind v4; `@import "krts.ui/tailwind.css"` in
+  `index.css`). Its theme tokens are the colours: `bg`, `fg`, `fg-muted`, `fg-subtle`, `surface`, `line`,
+  `line-subtle`, `primary`, `danger`, `success`, `warning` (dark mode = `.dark` / `data-theme="dark"` on
+  `<html>`); the page itself is `bg-canvas`. What krts.ui has no component for lives in
+  `src/components/ui.tsx`, built on react-aria-components with the same tokens: `InfoTip`, `FieldLabel`,
+  `TextInput`, `TextAreaInput`, `NumberInput`, `Choice` (select), `ComboField` (type to search, pick to add),
+  `ChipList` (removable chips), `Callout`, `Panel`, `SectionTitle`, `OptionCards`, `PillToggle`, `warnToast`.
+  No custom component CSS, no glassmorphism. Layout with Tailwind utility classes only.
+* **Short labels, explanations in an (i).** A field or title gets a short label; anything longer goes into
+  `info={…}` (an `InfoTip` tooltip), never a paragraph under the field.
+* Motion follows the design-engineering rules: transitions name their properties (never `transition-all`),
+  `ease-out` (krts.ui's strong curve) for entering, exits faster than entrances, nothing starts from
+  `scale(0)`, no animation on things used many times a minute (menus fade in 120 ms). `motion/react` 14.1:
+  animate `transform` strings, not `x`/`y`. `MotionConfig reducedMotion="user"` + `motion-reduce:` variants.
+* `ComboField`: the spinner is a sibling **after** the input, never in its place (swapping the input remounts
+  it and drops focus). After a pick the list closes (it opens again only when typing or via the chevron).
+* `InfoTip` clears react-aria's `ButtonContext`: inside a NumberField / Select / ComboBox label a plain
+  RAC `Button` would otherwise become that field's stepper or trigger (or throw "A slot prop is required").
 * All API access goes through `src/lib/api.ts`. Live job state comes from SSE in `src/hooks/useJob.ts`.
-* Errors → `useApp().showError(err)` → `ErrorDialog` (with "Copy error"). Warnings → toasts.
+* Errors → `useApp().showError(err)` → `ErrorDialog` (with "Copy error"). Warnings → `warnToast(…)` (krts.ui
+  `Toaster`).
 * **Two languages.** UI text is English in the code, wrapped in `t("…")` / `tn(n, one, many)` from
   `useT()` (`src/lib/i18n.tsx`); the Greek is in `src/lib/el.ts` (same keys, keep `{placeholders}`).
   Everything the backend shows the user (step labels/messages, warnings, errors, skip reasons) is

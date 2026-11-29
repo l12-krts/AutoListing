@@ -6,6 +6,8 @@ import type {
   BulkFilters,
   BulkMeta,
   BulkOperation,
+  BulkReading,
+  BulkRow,
   BulkSearchResult,
   BulkTask,
   JobEvent,
@@ -138,10 +140,15 @@ export const api = {
   bulkMeta: () => request<BulkMeta>("/api/bulk/meta"),
   bulkSearch: (filters: BulkFilters) =>
     request<BulkSearchResult>("/api/bulk/search", { method: "POST", body: JSON.stringify(filters) }),
-  bulkPreview: (ids: number[], operation: BulkOperation) =>
+  /** Column values of these listings (the table's page), reading their details in the CRM when needed. */
+  bulkValues: (ids: number[], columns: string[], lang: string) =>
+    request<Record<string, BulkRow>>("/api/bulk/values", { method: "POST", body: JSON.stringify({ ids, columns, lang }) }),
+  /** How far the current detail reads are (values, export, preview). */
+  bulkReading: () => request<BulkReading>("/api/bulk/reading"),
+  bulkPreview: (ids: number[], operation: BulkOperation, lang: string) =>
     request<{ token: string; changes: BulkChange[] }>("/api/bulk/preview", {
       method: "POST",
-      body: JSON.stringify({ ids, operation }),
+      body: JSON.stringify({ ids, operation, lang }),
     }),
   bulkApply: (token: string, confirm: number) =>
     request<BulkTask>("/api/bulk/apply", { method: "POST", body: JSON.stringify({ token, confirm }) }),

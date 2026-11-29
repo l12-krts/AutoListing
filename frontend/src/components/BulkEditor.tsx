@@ -1,67 +1,80 @@
-import {
-  Alert,
-  Button,
-  Card,
-  Checkbox,
-  Chip,
-  Description,
-  Disclosure,
-  Input,
-  Label,
-  Modal,
-  NumberField,
-  Separator,
-  Spinner,
-  Table,
-  TextField,
-} from "@heroui/react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, Search, TriangleAlert } from "lucide-react";
-import { motion } from "motion/react";
-import { useEffect, useMemo, useState } from "react";
+import { Badge, Button, Checkbox, CheckboxGroup, ChevronDownIcon, cn, DialogTrigger, focusRing, Popover, Spinner } from "krts.ui";
+import { CircleDot, Contact, Euro, FileSpreadsheet, Headset, Search, Signpost, SlidersHorizontal, Trash2, UserCog } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button as RACButton, Dialog as RACDialog } from "react-aria-components";
 import { api } from "../lib/api";
 import { useT } from "../lib/i18n";
-import type { BulkChange, BulkFilters, BulkKind, BulkMeta, BulkOperation, BulkRow, BulkSearchResult, BulkTask } from "../lib/types";
+import type { BulkCell, BulkFilters, BulkKind, BulkMeta, BulkOperation, BulkRow, BulkSearchResult, BulkTask } from "../lib/types";
 import { AreaPicker } from "./AreaPicker";
 import { useApp } from "./AppContext";
-import { Choice } from "./Choice";
+import { ColumnPicker } from "./bulk/ColumnPicker";
+import { PAGE, saveFile, useReading } from "./bulk/common";
+import { FieldEditor, newRow, rowReady, toEdits, type EditRow } from "./bulk/FieldEditor";
+import { PreviewDialog } from "./bulk/PreviewDialog";
+import { ResultsTable } from "./bulk/ResultsTable";
 import { RangeField } from "./RangeField";
+import { Callout, Choice, NumberInput, OptionCards, Panel, TextInput } from "./ui";
 
 const ANY = "any";
-const PAGE = 50;
 const COLUMNS_KEY = "autolisting.bulkColumns";
 
 const EMPTY_FILTERS: BulkFilters = { statuses: [], areas: [], limit: 1000 };
 
-function loadColumns(fallback: string[]): string[] {
+function loadColumns(fallback: string[], known: Set<string>): string[] {
   try {
     const saved = JSON.parse(localStorage.getItem(COLUMNS_KEY) || "null");
-    if (Array.isArray(saved) && saved.length) return saved;
+    if (Array.isArray(saved)) {
+      const valid = saved.filter((k) => typeof k === "string" && known.has(k));
+      if (valid.length) return valid;
+    }
   } catch {
     /* ignore */
   }
   return fallback;
 }
 
-function saveFile(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
-const formatCell = (value: string | number | null | undefined) =>
-  typeof value === "number" ? value.toLocaleString("el-GR") : value ?? "";
-
-interface Props {
-  onBack: () => void;
+/** Statuses as a compact multi-select: a button that opens a checklist. */
+function StatusFilter({ meta, value, onChange }: { meta: BulkMeta | null; value: number[]; onChange: (ids: number[]) => void }) {
+  const { t, tn } = useT();
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-[13px] font-medium text-fg-muted">{t("Status")}</span>
+      <DialogTrigger>
+        <RACButton
+          className={cn(
+            "group flex h-9 w-full items-center justify-between gap-2 rounded-control border border-line bg-surface px-3 text-left text-sm text-fg shadow-control",
+            "transition-[border-color,background-color] duration-150 ease-out hover:border-line-strong pressed:bg-surface-hover",
+            focusRing,
+          )}
+        >
+          <span className={cn("truncate", value.length ? "" : "text-fg-subtle")}>
+            {value.length ? tn(value.length, "{n} status", "{n} statuses") : t("Any status")}
+          </span>
+          <ChevronDownIcon size={16} className="shrink-0 text-fg-muted transition-transform duration-200 ease-out group-aria-expanded:rotate-180" />
+        </RACButton>
+        <Popover placement="bottom start">
+          <RACDialog aria-label={t("Status")} className="flex max-h-80 min-w-64 flex-col gap-2 overflow-auto p-3 outline-none">
+            <CheckboxGroup aria-label={t("Status")} value={value.map(String)} onChange={(ids) => onChange(ids.map(Number))} className="gap-2">
+              {(meta?.statuses ?? []).map((s) => (
+                <Checkbox key={s.id} value={String(s.id)} className="text-sm">
+                  {s.name}
+                </Checkbox>
+              ))}
+            </CheckboxGroup>
+            {value.length ? (
+              <Button size="xs" variant="ghost" onPress={() => onChange([])} className="self-start">
+                {t("Clear")}
+              </Button>
+            ) : null}
+          </RACDialog>
+        </Popover>
+      </DialogTrigger>
+    </div>
+  );
 }
 
 /** Find CRM listings with filters, download them as .xlsx and change many of them at once (preview + confirm). */
-export function BulkEditor({ onBack }: Props) {
+export function BulkEditor() {
   const { showError } = useApp();
   const { t, tx, tn, lang } = useT();
   const [meta, setMeta] = useState<BulkMeta | null>(null);
@@ -71,11 +84,16 @@ export function BulkEditor({ onBack }: Props) {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [page, setPage] = useState(0);
   const [columns, setColumns] = useState<string[]>([]);
+  // Column values read after the search (columns the grid rows lack, or columns added later): id → column → value.
+  const [extra, setExtra] = useState<Record<number, Record<string, BulkCell>>>({});
+  const [loadingValues, setLoadingValues] = useState(false);
+  const valuesSeq = useRef(0);
   const [exporting, setExporting] = useState(false);
   const [op, setOp] = useState<BulkOperation>({ kind: "price", price_mode: "percent" });
+  const [editRows, setEditRows] = useState<EditRow[]>(() => [newRow()]);
   const [previewing, setPreviewing] = useState(false);
-  const [preview, setPreview] = useState<{ token: string; changes: BulkChange[] } | null>(null);
-  const [checked, setChecked] = useState(false);
+  const [preview, setPreview] = useState<{ token: string; changes: BulkChangeList } | null>(null);
+  const [previewKind, setPreviewKind] = useState<BulkKind>("price");
   const [applying, setApplying] = useState(false);
   const [task, setTask] = useState<BulkTask | null>(null);
 
@@ -84,7 +102,7 @@ export function BulkEditor({ onBack }: Props) {
       .bulkMeta()
       .then((m) => {
         setMeta(m);
-        setColumns(loadColumns(m.default_columns));
+        setColumns(loadColumns(m.default_columns, new Set(m.fields.filter((f) => f.column).map((f) => f.key))));
       })
       .catch(showError);
     api.bulkTask().then((t) => t && setTask(t)).catch(() => undefined);
@@ -107,14 +125,18 @@ export function BulkEditor({ onBack }: Props) {
     return () => window.clearInterval(timer);
   }, [task?.state]);
 
+  // Values are written in the chosen language ("Ναι" / "Yes"): read them again after a switch.
+  useEffect(() => setExtra({}), [lang]);
+
   const set = (patch: Partial<BulkFilters>) => setFilters((f) => ({ ...f, ...patch }));
   const setOperation = (patch: Partial<BulkOperation>) => setOp((o) => ({ ...o, ...patch }));
 
   const search = async () => {
     setSearching(true);
     try {
-      const res = await api.bulkSearch(filters);
+      const res = await api.bulkSearch({ ...filters, columns, lang });
       setResult(res);
+      setExtra({});
       setSelected(new Set(res.rows.map((r) => r._id)));
       setPage(0);
     } catch (err) {
@@ -124,19 +146,58 @@ export function BulkEditor({ onBack }: Props) {
     }
   };
 
-  const rows = result?.rows ?? [];
+  const rows = useMemo(() => result?.rows ?? [], [result]);
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
-  const visible = rows.slice(page * PAGE, page * PAGE + PAGE);
-  const columnLabel = useMemo(() => {
+  const visible = useMemo(() => rows.slice(page * PAGE, page * PAGE + PAGE), [rows, page]);
+  const cell = (row: BulkRow, c: string): BulkCell | undefined =>
+    c in row ? row[c] : extra[row._id] && c in extra[row._id] ? extra[row._id][c] : undefined;
+
+  // The visible page's missing values (detail columns, or columns added after the search), read page by page.
+  const columnsKey = columns.join("|");
+  useEffect(() => {
+    if (!visible.length || !columns.length) return;
+    const missing = (row: BulkRow, c: string) => !(c in row) && !(extra[row._id] && c in extra[row._id]);
+    const cols = columns.filter((c) => visible.some((r) => missing(r, c)));
+    if (!cols.length) return;
+    const ids = visible.filter((r) => cols.some((c) => missing(r, c))).map((r) => r._id);
+    const mine = ++valuesSeq.current;
+    setLoadingValues(true);
+    api
+      .bulkValues(ids, cols, lang)
+      .then((res) =>
+        // Kept even when the user has moved on: the values are still right, and the page may come back.
+        setExtra((prev) => {
+          const next = { ...prev };
+          for (const [id, values] of Object.entries(res)) next[Number(id)] = { ...next[Number(id)], ...values };
+          return next;
+        }),
+      )
+      .catch(showError)
+      .finally(() => mine === valuesSeq.current && setLoadingValues(false));
+    // `extra` is left out on purpose: it is what this effect fills in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, columnsKey, lang, showError]);
+
+  const labels = useMemo(() => {
     const map: Record<string, string> = {};
-    for (const c of meta?.columns ?? []) map[c.key] = lang === "el" ? c.el : c.en;
+    for (const f of meta?.fields ?? []) map[f.key] = lang === "el" ? f.el : f.en;
     return map;
   }, [meta, lang]);
 
-  const toggle = (row: BulkRow, on: boolean) => {
+  const reading = useReading(loadingValues || exporting || previewing);
+
+  const toggle = (id: number, on: boolean) => {
     const next = new Set(selected);
-    if (on) next.add(row._id);
-    else next.delete(row._id);
+    if (on) next.add(id);
+    else next.delete(id);
+    setSelected(next);
+  };
+  const togglePage = (on: boolean) => {
+    const next = new Set(selected);
+    for (const r of visible) {
+      if (on) next.add(r._id);
+      else next.delete(r._id);
+    }
     setSelected(next);
   };
 
@@ -153,11 +214,13 @@ export function BulkEditor({ onBack }: Props) {
     }
   };
 
+  const operation = (): BulkOperation => (op.kind === "fields" ? { kind: "fields", edits: toEdits(editRows) } : op);
+
   const showPreview = async () => {
     setPreviewing(true);
     try {
-      const res = await api.bulkPreview([...selected], op);
-      setChecked(false);
+      const res = await api.bulkPreview([...selected], operation(), lang);
+      setPreviewKind(op.kind);
       setPreview(res);
     } catch (err) {
       showError(err);
@@ -180,52 +243,68 @@ export function BulkEditor({ onBack }: Props) {
     }
   };
 
-  const agentOptions = [{ id: ANY, label: t("Choose…") }, ...(meta?.agents ?? []).map((a) => ({ id: String(a.id), label: a.name }))];
-  const kinds: { id: BulkKind; label: string }[] = [
-    { id: "price", label: t("Change the price") },
-    { id: "status", label: t("Change the status") },
-    { id: "owner_agent", label: t("Change the responsible agent") },
-    { id: "service_agent", label: t("Change the service agent") },
-    { id: "street", label: t("Fix street names (find & replace)") },
-    { id: "contact_name", label: t("Fix owner contact names") },
-    { id: "delete", label: t("Delete the listings") },
+  const fieldsByKey = useMemo(() => new Map((meta?.fields ?? []).map((f) => [f.key, f])), [meta]);
+  const agentOptions = (meta?.agents ?? []).map((a) => ({ id: String(a.id), label: a.name }));
+  const kinds = [
+    { id: "price", label: t("Price"), icon: <Euro /> },
+    { id: "status", label: t("Status"), icon: <CircleDot /> },
+    { id: "owner_agent", label: t("Responsible agent"), icon: <UserCog /> },
+    { id: "service_agent", label: t("Service agent"), icon: <Headset /> },
+    { id: "street", label: t("Street names"), icon: <Signpost /> },
+    { id: "contact_name", label: t("Owner names"), icon: <Contact /> },
+    { id: "fields", label: t("Other fields"), icon: <SlidersHorizontal /> },
+    { id: "delete", label: t("Delete"), icon: <Trash2 />, tone: "danger" as const },
   ];
   const running = task?.state === "running";
-  const canPreview = selected.size > 0 && !running;
+  const opReady =
+    op.kind === "price"
+      ? op.value != null
+      : op.kind === "status"
+        ? !!op.status_id
+        : op.kind === "owner_agent" || op.kind === "service_agent"
+          ? !!op.agent_id
+          : op.kind === "street"
+            ? !!op.find?.trim()
+            : op.kind === "contact_name"
+              ? !!op.find?.trim() || !!op.office_format
+              : op.kind === "fields"
+                ? editRows.some((r) => r.field) && editRows.every((r) => !r.field || rowReady(r, fieldsByKey.get(r.field)))
+                : true;
+  const canPreview = selected.size > 0 && !running && opReady;
+  const progress = (r: typeof reading) => (r ? `${r.done} / ${r.total}` : null);
 
   return (
-    <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="mx-auto flex max-w-6xl flex-col gap-6">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">{t("Bulk changes & lists")}</h1>
-          <p className="text-sm text-muted">
-            {t("Find listings in your CRM, download them as an Excel file, or change many of them at once. Every change is shown before it is made.")}
-          </p>
-        </div>
-        <Button variant="ghost" onPress={onBack}>
-          <ArrowLeft className="size-4" />
-          {t("Back")}
-        </Button>
-      </div>
-
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
       {meta?.dry_run ? (
-        <Alert status="warning">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Title>{t("Dry run is on")}</Alert.Title>
-            <Alert.Description>{t("Changes are only recorded, nothing is sent to the CRM.")}</Alert.Description>
-          </Alert.Content>
-        </Alert>
+        <Callout tone="warning" title={t("Dry run is on")}>
+          {t("Changes are only recorded, nothing is sent to the CRM.")}
+        </Callout>
       ) : null}
 
-      <Card>
-        <Card.Header>
-          <Card.Title>{t("Find listings")}</Card.Title>
-        </Card.Header>
-        <Card.Content className="grid gap-5 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <AreaPicker value={filters.areas} onChange={(areas) => set({ areas })} />
+      <Panel
+        title={t("Find listings in the CRM")}
+        info={t("Find listings in your CRM, download them as an Excel file, or change many of them at once. Every change is shown before it is made.")}
+        footer={
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <NumberInput
+              label={t("At most")}
+              info={t("How many listings to bring back at most. More takes longer.")}
+              value={filters.limit}
+              minValue={100}
+              maxValue={10000}
+              step={100}
+              steppers
+              onChange={(v) => set({ limit: Number.isFinite(v) ? v : 1000 })}
+              className="w-44"
+            />
+            <Button variant="primary" size="md" isPending={searching} onPress={search} startContent={<Search className="size-[18px]" />}>
+              {t("Search the CRM")}
+            </Button>
           </div>
+        }
+      >
+        <AreaPicker value={filters.areas} onChange={(areas) => set({ areas })} />
+        <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
           <Choice
             label={t("Sale or rent")}
             value={filters.transaction ? String(filters.transaction) : ANY}
@@ -236,196 +315,147 @@ export function BulkEditor({ onBack }: Props) {
             ]}
             onChange={(id) => set({ transaction: id === ANY ? null : Number(id) })}
           />
+          <StatusFilter meta={meta} value={filters.statuses} onChange={(statuses) => set({ statuses })} />
           <Choice
             label={t("Responsible agent")}
             value={filters.agent_id ? String(filters.agent_id) : ANY}
-            options={[{ id: ANY, label: t("Any") }, ...agentOptions.slice(1)]}
+            options={[{ id: ANY, label: t("Any") }, ...agentOptions]}
             onChange={(id) => set({ agent_id: id === ANY ? null : Number(id) })}
           />
-          <RangeField label={t("Price (€)")} min={filters.price_min} max={filters.price_max} step={1000}
-            onChange={(price_min, price_max) => set({ price_min, price_max })} />
-          <RangeField label={t("Size (m²)")} min={filters.size_min} max={filters.size_max}
-            onChange={(size_min, size_max) => set({ size_min, size_max })} />
-          <div className="grid grid-cols-2 gap-2">
-            <TextField value={filters.created_from || ""} onChange={(v) => set({ created_from: v || null })}>
-              <Label>{t("Created from")}</Label>
-              <Input type="date" variant="secondary" />
-            </TextField>
-            <TextField value={filters.created_to || ""} onChange={(v) => set({ created_to: v || null })}>
-              <Label>{t("Created to")}</Label>
-              <Input type="date" variant="secondary" />
-            </TextField>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <TextField value={filters.address || ""} onChange={(v) => set({ address: v || null })}>
-              <Label>{t("Address contains")}</Label>
-              <Input variant="secondary" placeholder={t("e.g. Ανοίξεως")} />
-            </TextField>
-            <TextField value={filters.owner || ""} onChange={(v) => set({ owner: v || null })}>
-              <Label>{t("Owner name or phone")}</Label>
-              <Input variant="secondary" placeholder={t("e.g. Παπαδόπουλος or 69…")} />
-            </TextField>
-          </div>
-          <Disclosure className="sm:col-span-2">
-            <Disclosure.Heading>
-              <Button slot="trigger" variant="ghost" size="sm">
-                {filters.statuses.length ? t("Status ({n} chosen)", { n: filters.statuses.length }) : t("Status: any")}
-                <Disclosure.Indicator />
-              </Button>
-            </Disclosure.Heading>
-            <Disclosure.Content>
-              <Disclosure.Body className="grid gap-2 pt-3 sm:grid-cols-3">
-                {(meta?.statuses ?? []).map((s) => (
-                  <Checkbox
-                    key={s.id}
-                    isSelected={filters.statuses.includes(s.id)}
-                    onChange={(on) => set({ statuses: on ? [...filters.statuses, s.id] : filters.statuses.filter((x) => x !== s.id) })}
-                  >
-                    <Checkbox.Content>
-                      <Checkbox.Control>
-                        <Checkbox.Indicator />
-                      </Checkbox.Control>
-                      {s.name}
-                    </Checkbox.Content>
-                  </Checkbox>
-                ))}
-              </Disclosure.Body>
-            </Disclosure.Content>
-          </Disclosure>
-        </Card.Content>
-        <Card.Footer className="flex flex-wrap items-end justify-between gap-3">
-          <NumberField value={filters.limit} minValue={100} maxValue={10000} step={100}
-            onChange={(v) => set({ limit: Number.isFinite(v) ? v : 1000 })}>
-            <Label>{t("At most")}</Label>
-            <NumberField.Group>
-              <NumberField.DecrementButton />
-              <NumberField.Input />
-              <NumberField.IncrementButton />
-            </NumberField.Group>
-          </NumberField>
-          <Button isPending={searching} onPress={search}>
-            <Search className="size-4" />
-            {t("Search the CRM")}
-          </Button>
-        </Card.Footer>
-      </Card>
-
-      {result ? (
-        <Card>
-          <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-3">
-            <div>
-              <Card.Title>{tn(rows.length, "{n} listing", "{n} listings")}</Card.Title>
-              <Card.Description>
-                {result.truncated
-                  ? t("Showing the first {n} of {total}. Narrow the filters or raise the limit to see the rest.", { n: rows.length, total: result.total })
-                  : t("{n} selected", { n: selected.size })}
-              </Card.Description>
+          <TextInput
+            label={t("Owner name or phone")}
+            value={filters.owner || ""}
+            onChange={(v) => set({ owner: v || null })}
+            placeholder={t("e.g. Παπαδόπουλος or 69…")}
+          />
+          <RangeField
+            label={t("Price (€)")}
+            min={filters.price_min}
+            max={filters.price_max}
+            step={1000}
+            onChange={(price_min, price_max) => set({ price_min, price_max })}
+          />
+          <RangeField label={t("Size (m²)")} min={filters.size_min} max={filters.size_max} onChange={(size_min, size_max) => set({ size_min, size_max })} />
+          <div role="group" aria-label={t("Created")} className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-[13px] font-medium text-fg-muted">{t("Created")}</span>
+            <div className="flex items-center gap-2">
+              <TextInput
+                aria-label={t("Created from")}
+                type="date"
+                inputClassName="px-2"
+                value={filters.created_from || ""}
+                onChange={(v) => set({ created_from: v || null })}
+                className="flex-1"
+              />
+              <span className="text-fg-subtle">–</span>
+              <TextInput
+                aria-label={t("Created to")}
+                type="date"
+                inputClassName="px-2"
+                value={filters.created_to || ""}
+                onChange={(v) => set({ created_to: v || null })}
+                className="flex-1"
+              />
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+          </div>
+          <TextInput
+            label={t("Address contains")}
+            value={filters.address || ""}
+            onChange={(v) => set({ address: v || null })}
+            placeholder={t("e.g. Ανοίξεως")}
+          />
+        </div>
+      </Panel>
+
+      {result && meta ? (
+        <Panel
+          title={<span className="tabular-nums">{tn(rows.length, "{n} listing", "{n} listings")}</span>}
+          subtitle={
+            result.truncated
+              ? t("Showing the first {n} of {total}. Narrow the filters or raise the limit to see the rest.", { n: rows.length, total: result.total })
+              : t("{n} selected", { n: selected.size })
+          }
+          actions={
+            <>
               <Button size="sm" variant="ghost" onPress={() => setSelected(new Set(rows.map((r) => r._id)))}>
                 {t("Select all")}
               </Button>
               <Button size="sm" variant="ghost" onPress={() => setSelected(new Set())}>
                 {t("Select none")}
               </Button>
-              <Button size="sm" variant="secondary" isDisabled={!selected.size} isPending={exporting} onPress={exportXlsx}>
-                <FileSpreadsheet className="size-4" />
-                {t("Download .xlsx")}
+              <Button
+                size="sm"
+                variant="secondary"
+                isDisabled={!selected.size || exporting}
+                onPress={exportXlsx}
+                aria-label={exporting ? t("Preparing the file…") : t("Download .xlsx")}
+                startContent={exporting ? <Spinner size={14} /> : <FileSpreadsheet className="size-4" />}
+              >
+                {/* The file needs every chosen detail column of every listing: the button fills up as they are read. */}
+                {exporting ? (
+                  <>
+                    <span
+                      aria-hidden
+                      className="absolute inset-0 -z-10 origin-left bg-surface-pressed transition-transform duration-300 ease-linear"
+                      style={{ transform: `scaleX(${reading ? reading.done / reading.total : 0})` }}
+                    />
+                    <span className="tabular-nums">{reading ? t("Reading {progress}", { progress: progress(reading) }) : t("Preparing…")}</span>
+                  </>
+                ) : (
+                  t("Download .xlsx")
+                )}
               </Button>
-            </div>
-          </Card.Header>
-          <Card.Content className="flex flex-col gap-3">
-            <Disclosure>
-              <Disclosure.Heading>
-                <Button slot="trigger" variant="ghost" size="sm">
-                  {t("Columns ({n})", { n: columns.length })}
-                  <Disclosure.Indicator />
-                </Button>
-              </Disclosure.Heading>
-              <Disclosure.Content>
-                <Disclosure.Body className="grid gap-2 pt-2 sm:grid-cols-4">
-                  {(meta?.columns ?? []).map((c) => (
-                    <Checkbox
-                      key={c.key}
-                      isSelected={columns.includes(c.key)}
-                      onChange={(on) =>
-                        setColumns(on ? (meta?.columns ?? []).map((x) => x.key).filter((k) => k === c.key || columns.includes(k)) : columns.filter((k) => k !== c.key))
-                      }
-                    >
-                      <Checkbox.Content>
-                        <Checkbox.Control>
-                          <Checkbox.Indicator />
-                        </Checkbox.Control>
-                        {lang === "el" ? c.el : c.en}
-                      </Checkbox.Content>
-                    </Checkbox>
-                  ))}
-                </Disclosure.Body>
-              </Disclosure.Content>
-            </Disclosure>
-            {/* Keyed by the columns: react-aria caches rendered rows, so changing columns without a rebuild
-                gave rows with the old cell count ("Cell count must match column count") and a blank page. */}
-            <Table key={columns.join("|")}>
-              <Table.ScrollContainer>
-                <Table.Content aria-label={t("CRM listings")}>
-                  <Table.Header>
-                    <Table.Column isRowHeader id="pick">
-                      {""}
-                    </Table.Column>
-                    {columns.map((c) => (
-                      <Table.Column key={c} id={c}>
-                        {columnLabel[c] || c}
-                      </Table.Column>
-                    ))}
-                  </Table.Header>
-                  <Table.Body items={visible} renderEmptyState={() => <span className="text-sm text-muted">{t("No listings match.")}</span>}>
-                    {(row) => (
-                      <Table.Row id={row._id}>
-                        <Table.Cell>
-                          <Checkbox aria-label={t("Select listing {code}", { code: String(row.code ?? "") })} isSelected={selected.has(row._id)} onChange={(on) => toggle(row, on)}>
-                            <Checkbox.Content>
-                              <Checkbox.Control>
-                                <Checkbox.Indicator />
-                              </Checkbox.Control>
-                            </Checkbox.Content>
-                          </Checkbox>
-                        </Table.Cell>
-                        {columns.map((c) => (
-                          <Table.Cell key={c}>{formatCell(row[c])}</Table.Cell>
-                        ))}
-                      </Table.Row>
-                    )}
-                  </Table.Body>
-                </Table.Content>
-              </Table.ScrollContainer>
-            </Table>
-            {pages > 1 ? (
-              <div className="flex items-center justify-end gap-2 text-sm">
-                <Button isIconOnly size="sm" variant="ghost" aria-label={t("Previous page")} isDisabled={page === 0} onPress={() => setPage(page - 1)}>
-                  <ChevronLeft className="size-4" />
-                </Button>
-                {t("Page {n} of {total}", { n: page + 1, total: pages })}
-                <Button isIconOnly size="sm" variant="ghost" aria-label={t("Next page")} isDisabled={page >= pages - 1} onPress={() => setPage(page + 1)}>
-                  <ChevronRight className="size-4" />
-                </Button>
-              </div>
-            ) : null}
-          </Card.Content>
-        </Card>
+            </>
+          }
+        >
+          <ColumnPicker meta={meta} value={columns} onChange={setColumns} />
+          <ResultsTable
+            columns={columns}
+            labels={labels}
+            rows={visible}
+            cell={cell}
+            selected={selected}
+            onToggle={toggle}
+            onTogglePage={togglePage}
+            loading={loadingValues}
+            reading={loadingValues ? reading : null}
+            page={page}
+            pages={pages}
+            onPage={setPage}
+          />
+        </Panel>
       ) : null}
 
-      {result ? (
-        <Card>
-          <Card.Header>
-            <Card.Title>{t("Change the selected listings")}</Card.Title>
-            <Card.Description>
-              {t("To add new listings use Manual upload. Changes here apply to the {n} selected listings and are shown for checking first.", { n: selected.size })}
-            </Card.Description>
-          </Card.Header>
-          <Card.Content className="grid gap-5 sm:grid-cols-2">
-            <Choice label={t("What to change")} value={op.kind} options={kinds} onChange={(id) => setOp({ kind: id as BulkKind, price_mode: "percent" })} />
+      {result && meta ? (
+        <Panel
+          title={t("Change the selected listings")}
+          info={t("To add new listings use Add by link. Changes here apply to the selected listings and are shown for checking first.")}
+          subtitle={tn(selected.size, "Applies to {n} selected listing.", "Applies to {n} selected listings.")}
+          footer={
+            <div className="flex items-center justify-end">
+              <Button
+                variant={op.kind === "delete" ? "danger" : "primary"}
+                size="md"
+                isDisabled={!canPreview || previewing}
+                onPress={showPreview}
+                startContent={previewing ? <Spinner size={16} /> : null}
+              >
+                <span className="tabular-nums">
+                  {previewing ? (reading ? t("Reading {progress}", { progress: progress(reading) }) : t("Preparing…")) : t("Preview the changes")}
+                </span>
+              </Button>
+            </div>
+          }
+        >
+          <OptionCards
+            label={t("What to change")}
+            value={op.kind}
+            options={kinds}
+            onChange={(id) => setOp({ kind: id as BulkKind, price_mode: "percent" })}
+          />
+          <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
             {op.kind === "price" ? (
-              <div className="grid grid-cols-2 gap-2">
+              <>
                 <Choice
                   label={t("How")}
                   value={op.price_mode || "percent"}
@@ -436,164 +466,101 @@ export function BulkEditor({ onBack }: Props) {
                   ]}
                   onChange={(id) => setOperation({ price_mode: id as BulkOperation["price_mode"] })}
                 />
-                <NumberField value={op.value ?? NaN} onChange={(v) => setOperation({ value: Number.isFinite(v) ? v : null })}>
-                  <Label>{op.price_mode === "set" ? t("New price") : t("Change (− for less)")}</Label>
-                  <NumberField.Group>
-                    <NumberField.Input />
-                  </NumberField.Group>
-                </NumberField>
-              </div>
+                <NumberInput
+                  label={op.price_mode === "set" ? t("New price") : t("Change")}
+                  info={op.price_mode === "set" ? undefined : t("Use a minus sign to lower the price, e.g. −5.")}
+                  value={op.value ?? NaN}
+                  onChange={(v) => setOperation({ value: Number.isFinite(v) ? v : null })}
+                />
+              </>
             ) : null}
             {op.kind === "status" ? (
               <Choice
                 label={t("New status")}
-                value={op.status_id ? String(op.status_id) : ANY}
-                options={[{ id: ANY, label: t("Choose…") }, ...(meta?.statuses ?? []).map((s) => ({ id: String(s.id), label: s.name }))]}
-                onChange={(id) => setOperation({ status_id: id === ANY ? null : Number(id) })}
+                placeholder={t("Choose…")}
+                value={op.status_id ? String(op.status_id) : null}
+                options={(meta.statuses ?? []).map((s) => ({ id: String(s.id), label: s.name }))}
+                onChange={(id) => setOperation({ status_id: Number(id) })}
               />
             ) : null}
             {op.kind === "owner_agent" || op.kind === "service_agent" ? (
               <Choice
                 label={op.kind === "owner_agent" ? t("New responsible agent") : t("New service agent")}
-                value={op.agent_id ? String(op.agent_id) : ANY}
+                placeholder={t("Choose…")}
+                value={op.agent_id ? String(op.agent_id) : null}
                 options={agentOptions}
-                onChange={(id) => setOperation({ agent_id: id === ANY ? null : Number(id) })}
+                onChange={(id) => setOperation({ agent_id: Number(id) })}
               />
             ) : null}
             {op.kind === "street" || op.kind === "contact_name" ? (
-              <div className="grid grid-cols-2 gap-2">
-                <TextField value={op.find || ""} onChange={(v) => setOperation({ find: v })}>
-                  <Label>{t("Find")}</Label>
-                  <Input variant="secondary" />
-                </TextField>
-                <TextField value={op.replace || ""} onChange={(v) => setOperation({ replace: v })}>
-                  <Label>{t("Replace with")}</Label>
-                  <Input variant="secondary" />
-                </TextField>
-              </div>
+              <>
+                <TextInput
+                  label={t("Find")}
+                  info={t("Capitals and accents do not matter.")}
+                  value={op.find || ""}
+                  onChange={(v) => setOperation({ find: v })}
+                />
+                <TextInput label={t("Replace with")} value={op.replace || ""} onChange={(v) => setOperation({ replace: v })} />
+              </>
             ) : null}
             {op.kind === "contact_name" ? (
-              <Checkbox isSelected={!!op.office_format} onChange={(on) => setOperation({ office_format: on })}>
-                <Checkbox.Content>
-                  <Checkbox.Control>
-                    <Checkbox.Indicator />
-                  </Checkbox.Control>
+              <div className="flex items-center gap-1 sm:col-span-2">
+                <Checkbox className="text-sm" isSelected={!!op.office_format} onChange={(on) => setOperation({ office_format: on })}>
                   {t("Write names in capitals without accents")}
-                </Checkbox.Content>
-                <Description>{t("The office's format, e.g. @ΠΑΠΑΔΟΠΟΥΛΟΣ ΓΙΑΝΝΗΣ.")}</Description>
-              </Checkbox>
+                </Checkbox>
+                <Badge className="ml-1 font-mono">@ΠΑΠΑΔΟΠΟΥΛΟΣ ΓΙΑΝΝΗΣ</Badge>
+              </div>
+            ) : null}
+            {op.kind === "fields" ? (
+              <div className="sm:col-span-2">
+                <FieldEditor meta={meta} rows={editRows} onChange={setEditRows} />
+              </div>
             ) : null}
             {op.kind === "delete" ? (
-              <Alert status="danger" className="sm:col-span-2">
-                <Alert.Indicator />
-                <Alert.Content>
-                  <Alert.Title>{t("Deleted listings cannot be brought back from here.")}</Alert.Title>
-                </Alert.Content>
-              </Alert>
+              <Callout tone="danger" title={t("Deleted listings cannot be brought back from here.")} className="sm:col-span-2" />
             ) : null}
-          </Card.Content>
-          <Card.Footer>
-            <Button isDisabled={!canPreview} isPending={previewing} onPress={showPreview}>
-              <Eye className="size-4" />
-              {t("Preview the changes")}
-            </Button>
-          </Card.Footer>
-        </Card>
+          </div>
+        </Panel>
       ) : null}
 
       {task ? (
-        <Card>
-          <Card.Header className="flex flex-row items-center justify-between gap-3">
-            <div>
-              <Card.Title>{running ? t("Applying the changes…") : t("Last bulk change")}</Card.Title>
-              <Card.Description>
-                {t("{done} of {total} done, {failed} failed", { done: task.done, total: task.total, failed: task.failed })}
-              </Card.Description>
-            </div>
-            {running ? <Spinner size="sm" /> : (
-              <Chip size="sm" variant="soft" color={task.state === "done" && !task.failed ? "success" : task.state === "done" ? "warning" : "danger"}>
+        <Panel
+          title={running ? t("Applying the changes…") : t("Last bulk change")}
+          subtitle={
+            <span className="tabular-nums">
+              {t("{done} of {total} done, {failed} failed", { done: task.done, total: task.total, failed: task.failed })}
+            </span>
+          }
+          actions={
+            running ? (
+              <Spinner size={16} />
+            ) : (
+              <Badge tone={task.state === "done" && !task.failed ? "success" : task.state === "done" ? "warning" : "danger"}>
                 {task.state === "done" ? t("Finished") : task.state === "stopped" ? t("Stopped") : t("Error")}
-              </Chip>
-            )}
-          </Card.Header>
-          <Card.Content className="flex flex-col gap-2">
-            {task.message ? (
-              <Alert status="danger">
-                <Alert.Indicator />
-                <Alert.Content>
-                  <Alert.Title>{tx(task.message)}</Alert.Title>
-                </Alert.Content>
-              </Alert>
-            ) : null}
-            <div className="flex max-h-72 flex-col divide-y divide-separator overflow-auto text-sm">
-              {task.results.map((r, i) => (
-                <div key={`${r.id}-${i}`} className="flex items-start justify-between gap-3 py-1.5">
-                  <div className="min-w-0">
-                    <div className="truncate">{r.label}</div>
-                    {r.error ? <div className="text-xs text-danger">{tx(r.error)}</div> : null}
-                  </div>
-                  <Chip size="sm" variant="soft" color={r.status === "done" ? "success" : r.status === "failed" ? "danger" : "default"}>
-                    {r.status === "done" ? t("Done") : r.status === "failed" ? t("Failed") : r.status === "dry_run" ? t("Dry run") : t("Unchanged")}
-                  </Chip>
+              </Badge>
+            )
+          }
+        >
+          {task.message ? <Callout tone="danger" title={tx(task.message)} /> : null}
+          <div className="flex max-h-72 flex-col divide-y divide-line-subtle overflow-auto text-sm">
+            {task.results.map((r, i) => (
+              <div key={`${r.id}-${i}`} className="flex items-start justify-between gap-3 py-2">
+                <div className="min-w-0">
+                  <div className="truncate">{r.label}</div>
+                  {r.error ? <div className="text-xs text-danger">{tx(r.error)}</div> : null}
                 </div>
-              ))}
-            </div>
-          </Card.Content>
-        </Card>
+                <Badge tone={r.status === "done" ? "success" : r.status === "failed" ? "danger" : "neutral"}>
+                  {r.status === "done" ? t("Done") : r.status === "failed" ? t("Failed") : r.status === "dry_run" ? t("Dry run") : t("Unchanged")}
+                </Badge>
+              </div>
+            ))}
+          </div>
+        </Panel>
       ) : null}
 
-      <Modal.Backdrop isOpen={!!preview} onOpenChange={(open) => !open && setPreview(null)}>
-        <Modal.Container size="lg" scroll="inside">
-          <Modal.Dialog>
-            <Modal.Header>
-              <Modal.Icon className={op.kind === "delete" ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning"}>
-                <TriangleAlert className="size-5" />
-              </Modal.Icon>
-              <Modal.Heading>{tn(preview?.changes.length ?? 0, "{n} change", "{n} changes")}</Modal.Heading>
-            </Modal.Header>
-            <Modal.Body className="flex flex-col gap-3">
-              {preview && preview.changes.length === 0 ? <p>{t("Nothing would change on the selected listings.")}</p> : null}
-              <div className="flex flex-col divide-y divide-separator text-sm">
-                {preview?.changes.slice(0, 500).map((c) => (
-                  <div key={`${c.target}-${c.id}`} className="flex flex-col gap-0.5 py-1.5">
-                    <span className="font-medium">{c.label}</span>
-                    <span className="text-muted">
-                      {op.kind === "delete" ? t("will be deleted") : `${c.before || "—"} → ${c.after || "—"}`}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              {preview && preview.changes.length > 500 ? (
-                <p className="text-sm text-muted">{t("…and {n} more.", { n: preview.changes.length - 500 })}</p>
-              ) : null}
-              <Separator />
-              {preview?.changes.length ? (
-                <Checkbox isSelected={checked} onChange={setChecked}>
-                  <Checkbox.Content>
-                    <Checkbox.Control>
-                      <Checkbox.Indicator />
-                    </Checkbox.Control>
-                    {t("I checked these changes. They are made in the live CRM.")}
-                  </Checkbox.Content>
-                </Checkbox>
-              ) : null}
-            </Modal.Body>
-            <Modal.Footer>
-              <Button slot="close" variant="secondary">
-                {t("Cancel")}
-              </Button>
-              <Button
-                variant={op.kind === "delete" ? "danger" : "primary"}
-                isDisabled={!checked || !preview?.changes.length}
-                isPending={applying}
-                onPress={apply}
-              >
-                {tn(preview?.changes.length ?? 0, "Apply {n} change", "Apply {n} changes")}
-              </Button>
-            </Modal.Footer>
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
-    </motion.div>
+      <PreviewDialog preview={preview} kind={previewKind} applying={applying} onApply={apply} onClose={() => setPreview(null)} />
+    </div>
   );
 }
+
+type BulkChangeList = Awaited<ReturnType<typeof api.bulkPreview>>["changes"];

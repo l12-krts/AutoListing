@@ -24,6 +24,7 @@ from .ledger import ledger
 from .models import Owner, SearchCriteria
 from .name_model import name_model, runtime_ready
 from .pipeline import LOG_BUFFER, delete_created, make_crm, manager
+from .processing import crm_fields
 from .processing.links import parse_links
 from .processing.vocab import FEATURE_LABELS, PROPERTY_TYPES, SEARCHABLE_TYPES
 
@@ -296,6 +297,7 @@ def bulk_meta():
         "agents": agents,
         "columns": [{"key": k, "en": v[0], "el": v[1]} for k, v in COLUMNS.items()],
         "fields": bulk.fields(),
+        "groups": {k: {"en": en_label, "el": el_label} for k, (en_label, el_label) in crm_fields.GROUPS.items()},
         "default_columns": DEFAULT_COLUMNS,
         "dry_run": settings_store.get().dry_run,
     }
