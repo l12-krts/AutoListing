@@ -10,6 +10,7 @@ import type {
   BulkRow,
   BulkSearchResult,
   BulkTask,
+  FullExportTask,
   JobEvent,
   JobSnapshot,
   LedgerRow,
@@ -154,34 +155,72 @@ export const api = {
     request<BulkTask>("/api/bulk/apply", { method: "POST", body: JSON.stringify({ token, confirm }) }),
   bulkTask: () => request<BulkTask | null>("/api/bulk/task"),
   /** The chosen listings (all of the last search when `ids` is empty) as an .xlsx file. */
-  bulkExport: async (ids: number[], columns: string[], lang: string): Promise<Blob> => {
-    let res: Response;
-    try {
-      res = await fetch(`${API_BASE}/api/bulk/export`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids, columns, lang }),
-      });
-    } catch (err) {
-      throw networkError("/api/bulk/export", err);
+  bulkExport: (ids: number[], columns: string[], lang: string): Promise<Blob> =>
+    fetchFile("/api/bulk/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, columns, lang }) }),
+  /** Start a full export (every field and photo) of these listings into a password-protected .alx file. */
+  bulkFullExport: (ids: number[], password: string, lang: string) =>
+    request<FullExportTask>("/api/bulk/full-export", { method: "POST", body: JSON.stringify({ ids, password, lang }) }),
+  bulkFullExportState: () => request<FullExportTask | null>("/api/bulk/full-export"),
+  bulkFullExportCancel: () => request<FullExportTask | null>("/api/bulk/full-export/cancel", { method: "POST" }),
+  /**
+   * Save the finished .alx file straight to disk: in the desktop app the system's Save dialog, then Electron
+   * streams it from the backend to that file; in a browser a normal download (streamed, never a Blob in memory).
+   * → the saved path (desktop), "" (browser: the browser saves it), or null when the user cancelled.
+   */
+  saveFullExport: async (fileName: string): Promise<string | null> => {
+    const path = "/api/bulk/full-export/file";
+    const bridge = (window as unknown as { autolisting?: DesktopBridge }).autolisting;
+    if (bridge?.saveDownload) {
+      const res = await bridge.saveDownload(path, fileName);
+      return res.cancelled ? null : (res.path ?? "");
     }
-    if (!res.ok) {
-      const body = await res.json().catch(() => null);
-      throw new ApiError(
-        body?.error || {
-          code: `HTTP_${res.status}`,
-          title: { en: "Something went wrong", el: "Κάτι πήγε στραβά" },
-          message: { en: `The export failed (HTTP ${res.status}).`, el: `Η εξαγωγή απέτυχε (HTTP ${res.status}).` },
-          time: new Date().toISOString(),
-        },
-        res.status,
-      );
-    }
-    return res.blob();
+    const check = await fetch(`${API_BASE}${path}`, { method: "HEAD" }).catch((err) => {
+      throw networkError(path, err);
+    });
+    if (!check.ok) await fetchFile(path); // throws the backend's error ("export again")
+    const a = document.createElement("a");
+    a.href = `${API_BASE}${path}`;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return "";
   },
+  /** Show a saved file in the system's file manager (desktop app only). */
+  showInFolder: (filePath: string) => (window as unknown as { autolisting?: DesktopBridge }).autolisting?.showInFolder?.(filePath),
+  canShowInFolder: () => !!(window as unknown as { autolisting?: DesktopBridge }).autolisting?.showInFolder,
 };
 
 /** Subscribe to a job's live events. Reconnects automatically. Returns an unsubscribe function. */
+/** What electron/preload.cjs exposes as window.autolisting. */
+interface DesktopBridge {
+  saveDownload?: (apiPath: string, name: string) => Promise<{ path?: string; cancelled?: boolean }>;
+  showInFolder?: (filePath: string) => void;
+}
+
+/** A file the backend sends (an export), or the backend's error. */
+async function fetchFile(path: string, init?: RequestInit): Promise<Blob> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, init);
+  } catch (err) {
+    throw networkError(path, err);
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new ApiError(
+      body?.error || {
+        code: `HTTP_${res.status}`,
+        title: { en: "Something went wrong", el: "Κάτι πήγε στραβά" },
+        message: { en: `The export failed (HTTP ${res.status}).`, el: `Η εξαγωγή απέτυχε (HTTP ${res.status}).` },
+        time: new Date().toISOString(),
+      },
+      res.status,
+    );
+  }
+  return res.blob();
+}
+
 export function subscribeJob(jobId: string, onEvent: (event: JobEvent) => void, startAfter = -1): () => void {
   let last = startAfter;
   let source: EventSource | null = null;

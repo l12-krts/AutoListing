@@ -42,6 +42,7 @@ class FakeCRM:
         self.photos: dict[int, list[str]] = {}  # listing id -> photo addresses
         self.agents: dict[int, dict] = {}  # listing id -> GetListingAgentInfo
         self.files: dict[str, bytes] = {}  # photo address -> content
+        self.notes: dict[int, list[str]] = {}  # listing id -> internal notes
         self.contacts: dict[int, dict] = {}  # customer id -> CustomerDetails record (bulk editor)
         self.grid: dict[str, dict] = {}  # code -> fields only the listings grid (SearchRequest) has
 
@@ -154,6 +155,9 @@ class FakeCRM:
             self.contacts[data["Customerid"]] = copy.deepcopy(data)
             return {"ID": data["Customerid"]}
         raise NotImplementedError(method)
+
+    def listing_notes(self, listing_id):
+        return [{"Note": n} for n in self.notes.get(listing_id, [])]
 
     def listing_photos(self, listing_id):
         return [{"ID": i, "Url": url} for i, url in enumerate(self.photos.get(listing_id, []))]

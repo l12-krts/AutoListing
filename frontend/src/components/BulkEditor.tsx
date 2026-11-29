@@ -1,5 +1,5 @@
 import { Badge, Button, Checkbox, CheckboxGroup, ChevronDownIcon, cn, DialogTrigger, focusRing, Popover, Spinner } from "krts.ui";
-import { CircleDot, Contact, Euro, FileSpreadsheet, Headset, Search, Signpost, SlidersHorizontal, Trash2, UserCog } from "lucide-react";
+import { Archive, CircleDot, Contact, Euro, FileSpreadsheet, Headset, Search, Signpost, SlidersHorizontal, Trash2, UserCog } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button as RACButton, Dialog as RACDialog } from "react-aria-components";
 import { api } from "../lib/api";
@@ -10,6 +10,7 @@ import { useApp } from "./AppContext";
 import { ColumnPicker } from "./bulk/ColumnPicker";
 import { PAGE, saveFile, useReading } from "./bulk/common";
 import { FieldEditor, newRow, rowReady, toEdits, type EditRow } from "./bulk/FieldEditor";
+import { FullExportDialog } from "./bulk/FullExportDialog";
 import { PreviewDialog } from "./bulk/PreviewDialog";
 import { ResultsTable } from "./bulk/ResultsTable";
 import { RangeField } from "./RangeField";
@@ -89,6 +90,7 @@ export function BulkEditor() {
   const [loadingValues, setLoadingValues] = useState(false);
   const valuesSeq = useRef(0);
   const [exporting, setExporting] = useState(false);
+  const [fullExport, setFullExport] = useState(false);
   const [op, setOp] = useState<BulkOperation>({ kind: "price", price_mode: "percent" });
   const [editRows, setEditRows] = useState<EditRow[]>(() => [newRow()]);
   const [previewing, setPreviewing] = useState(false);
@@ -405,6 +407,15 @@ export function BulkEditor() {
                   t("Download .xlsx")
                 )}
               </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                isDisabled={!selected.size}
+                onPress={() => setFullExport(true)}
+                startContent={<Archive className="size-4" />}
+              >
+                {t("Full export")}
+              </Button>
             </>
           }
         >
@@ -558,6 +569,12 @@ export function BulkEditor() {
         </Panel>
       ) : null}
 
+      <FullExportDialog
+        isOpen={fullExport}
+        ids={selected.size === rows.length ? [] : [...selected]}
+        count={selected.size}
+        onClose={() => setFullExport(false)}
+      />
       <PreviewDialog preview={preview} kind={previewKind} applying={applying} onApply={apply} onClose={() => setPreview(null)} />
     </div>
   );

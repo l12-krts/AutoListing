@@ -298,3 +298,91 @@ def test_clip_pair_shows_where_long_texts_differ():
     assert clip_pair("short", "shorter") == ("short", "shorter")
     before, after = clip_pair("x" * 100 + "ΠΑΛΙΟ" + "y" * 300, "x" * 100 + "ΝΕΟ" + "y" * 300)
     assert "ΠΑΛΙΟ" in before and "ΝΕΟ" in after
+
+
+def test_export_keeps_grid_values_the_full_record_leaves_empty(xe_raw):
+    """ListingDetailsFull has ListingAddress / ListingRegion / CustName empty: once any detail column is chosen
+    the file must still show the grid row's values, as the table does."""
+    from openpyxl import load_workbook
+
+    crm = _crm(xe_raw)
+    for code, record in crm.listings.items():
+        record.update(ListingAddress="", ListingRegion=None, CustName=None)
+        crm.grid[code].update(ListingRegion="Αττική")
+    service = BulkService()
+    service.search(crm, BulkFilters())
+    data = service.export([], ["address", "d:ListingRegion", "owner", "e:Comments"], "el", "https://crm.example",
+                          lambda: crm)
+    ws = load_workbook(io.BytesIO(data)).active
+    first = [c.value for c in ws[2]]
+    assert first[:3] == ["Ανοίξεως 5", "Αττική", "@Παπαδόπουλος Γιάννης0"]
+    assert first[3]  # the detail column is there too
+
+
+def test_full_export_writes_every_field_and_photo_into_a_password_protected_file(xe_raw, tmp_path):
+    import pyzipper
+
+    crm = _crm(xe_raw)
+    first = next(iter(crm.listings.values()))
+    # GetListingPhotos records as the CRM sends them: an ImagePath served under /images/user/ (its compressed copy).
+    paths = {first["ID"]: ["11_aa.jpg", "11_bb.png", "11_gone.jpg"]}
+    crm.listing_photos = lambda listing_id: [{"ID": n, "ImagePath": p, "Name": f"IMG_{n}.jpg"}
+                                             for n, p in enumerate(paths.get(listing_id, []))]
+    placeholder = b"\xff\xd8\xff no photo"
+    crm.files.update({"https://crm.example/images/user/11_aa.jpg": b"\xff\xd8\xff photo one",
+                      "https://crm.example/images/user/11_bb.png": b"\x89PNG\r\n\x1a\n two",
+                      # a path the CRM does not have is answered with its "no photo" image, not 404
+                      "https://crm.example/images/user/11_gone.jpg": placeholder,
+                      "https://crm.example/images/user/autolisting-no-such-photo.jpg": placeholder})
+    crm.notes[first["ID"]] = ["called the owner"]
+    service = BulkService()
+    service.search(crm, BulkFilters())
+
+    with pytest.raises(AppError):
+        service.start_full_export(lambda: crm, [], "abc", "el", "https://crm.example")  # too short
+    task = service.start_full_export(lambda: crm, [], "μυστικό-1", "el", "https://crm.example")
+    for _ in range(300):
+        if task.state != "running":
+            break
+        time.sleep(0.01)
+    snap = task.snapshot()
+    assert snap["state"] == "done", snap
+    assert snap["done"] == len(crm.listings) and snap["failed"] == 0 and snap["photos"] == 2
+    assert task.path.suffix == ".alx" and task.path.exists()
+
+    with pyzipper.AESZipFile(task.path) as zf:
+        with pytest.raises(RuntimeError):
+            zf.read("manifest.json")  # encrypted: no password, no contents
+        zf.setpassword("μυστικό-1".encode())
+        manifest = json.loads(zf.read("manifest.json"))
+        assert manifest["format"] == "autolisting-export" and manifest["listing_count"] == len(crm.listings)
+        entry = next(e for e in manifest["listings"] if e["code"] == first["ListingCode"])
+        doc = json.loads(zf.read(f"{entry['folder']}/listing.json"))
+        assert [p["file"] for p in doc["photos"]] == ["photos/01.jpg", "photos/02.png"]
+        assert [p["image_path"] for p in doc["photos"]] == ["11_aa.jpg", "11_bb.png"]
+        assert entry["photos"] == 2 and entry["photos_listed"] == 3
+        assert any("missing in the CRM" in p for p in entry["problems"])
+        assert zf.read(f"{entry['folder']}/photos/01.jpg") == b"\xff\xd8\xff photo one"
+        assert doc["crm"]["listing"]["ListingCode"] == first["ListingCode"]  # the CRM's own record, unchanged
+        assert doc["values"]["address"] == "Ανοίξεως 5" and doc["values"]["f:CurrentPrice"] == first["CurrentPrice"]
+        assert set(manifest_keys := {f["key"] for f in manifest["fields"]}) == set(doc["values"])
+        assert BEDROOMS in manifest_keys
+        assert doc["owner"]["Firstname"] == "Γιάννης0" and doc["notes"] == [{"Note": "called the owner"}]
+        assert doc["agents"]["ServiceAgent"] == {"id": 150, "name": "ΚΑΡΑΤΑΣΙΟΣ"}
+        assert "README.txt" in zf.namelist()
+    assert not any(c[0].startswith("AdminSvc::Update") for c in crm.calls)  # read-only
+
+
+def test_full_export_can_be_cancelled(xe_raw):
+    crm = _crm(xe_raw)
+    service = BulkService()
+    service.search(crm, BulkFilters())
+    slow = crm.get_listing
+    crm.get_listing = lambda code: time.sleep(0.05) or slow(code)
+    task = service.start_full_export(lambda: crm, [], "pass1234", "en", "")
+    task.cancel.set()
+    for _ in range(300):
+        if task.state != "running":
+            break
+        time.sleep(0.01)
+    assert task.state == "cancelled" and task.path is None

@@ -18,4 +18,5 @@ Pillow>=11
 llama-cpp-python==0.3.36
 setuptools>=70
 openpyxl==3.1.5  # .xlsx export of CRM listings (bulk editor)
+pyzipper==0.4.0  # the bulk editor's full export: a password-protected (AES-256) zip, .alx
 pytest>=8

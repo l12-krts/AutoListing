@@ -388,6 +388,22 @@ export interface BulkChange {
   fields?: { key: string; en: string; el: string; before: string; after: string }[];
 }
 
+/** A full export of listings into a password-protected .alx file (GET /api/bulk/full-export). */
+export interface FullExportTask {
+  id: string;
+  state: "running" | "done" | "cancelled" | "error";
+  total: number;
+  done: number;
+  failed: number;
+  photos: number;
+  bytes: number;
+  problems: { code: string; error: Text }[];
+  message?: Text | null;
+  file_name: string;
+  size: number;
+  started_at: string;
+}
+
 export interface BulkTask {
   id: string;
   kind: BulkKind;
