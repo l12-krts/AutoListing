@@ -10,7 +10,7 @@ never lost because a site left a field empty.
 from __future__ import annotations
 
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Iterable, Optional
 
 from ..models import SearchCriteria
@@ -93,5 +93,19 @@ def relative_age_days(text: Optional[str]) -> Optional[float]:
     return None
 
 
-def too_old(age_days: Optional[float], criteria: SearchCriteria) -> bool:
-    return bool(criteria.posted_within_days) and age_days is not None and age_days > criteria.posted_within_days
+def period_days(criteria: SearchCriteria, now: Optional[datetime] = None) -> Optional[float]:
+    """How many days back the "ad posted" period reaches right now: it starts at 00:00 of the day N days
+    ago (``posted_cutoff``), so "24 h" at 20:00 reaches 1.83 days back, not 1."""
+    if not criteria.posted_within_days:
+        return None
+    now = now or datetime.now()
+    since_midnight = now - now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return criteria.posted_within_days + since_midnight.total_seconds() / 86400
+
+
+def too_old(age_days: Optional[float], criteria: SearchCriteria, now: Optional[datetime] = None) -> bool:
+    """Whether an ad of this (smallest possible) age is certainly before the period. Compared with the
+    period as it reaches back now, not with N days: xe's "πριν από 2 ημέρες" (1.5 days or more) can be
+    yesterday morning, which "24 h" includes."""
+    limit = period_days(criteria, now)
+    return limit is not None and age_days is not None and age_days > limit

@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
-from . import __version__
+from . import __version__, autorequest
 from .browser import chrome_major_version, find_chrome
 from .bulk import COLUMNS, DEFAULT_COLUMNS, STATUSES, BulkFilters, BulkOperation, bulk
 from .captcha import solver_ready
@@ -24,7 +24,7 @@ from .ledger import ledger
 from .models import Owner, SearchCriteria
 from .name_model import name_model, runtime_ready
 from .pipeline import LOG_BUFFER, delete_created, make_crm, manager
-from .processing import crm_fields
+from .processing import crm_fields, request_text
 from .processing.links import parse_links
 from .processing.vocab import FEATURE_LABELS, PROPERTY_TYPES, SEARCHABLE_TYPES
 
@@ -410,6 +410,110 @@ def bulk_task():
 @app.get("/api/bulk/log")
 def bulk_log(limit: int = 500):
     return ledger.bulk_list(limit)
+
+
+# --- AutoRequest: buyer requests (Ζητήσεις) from text or autorequest: links (app/autorequest.py) ---
+
+class RequestTextBody(BaseModel):
+    text: str
+
+
+class RequestLinkBody(BaseModel):
+    kind: str  # "details" | "freeform"
+    params: dict[str, list[str] | str]
+
+
+class PrepareBody(BaseModel):
+    draft: request_text.RequestDraft
+    agent: Optional[str] = None  # a link's agent= (name or CRM user id)
+    unknown_params: list[str] = []
+
+
+def _prepared_reply(prepared: autorequest.Prepared) -> dict:
+    """The prepared request, and whether a link may save it straight away (an area, the size an active home request
+    needs, not saved before; the agent is chosen automatically unless the link names one)."""
+    reply = prepared.model_dump()
+    reply["ready"] = False
+    if not prepared.duplicate and not prepared.agent_unknown:
+        try:
+            autorequest._check(autorequest.SaveRequest(draft=prepared.draft, locations=prepared.locations,
+                                                       agent_id=prepared.agent_id))
+            reply["ready"] = True
+        except AppError:
+            pass
+    return reply
+
+
+@app.get("/api/autorequest/meta")
+def autorequest_meta():
+    crm = _bulk_crm()
+    try:
+        return autorequest.meta(crm, settings_store.get())
+    finally:
+        crm.close()
+
+
+@app.post("/api/autorequest/parse")
+def autorequest_parse(body: RequestTextBody):
+    """Every request in a pasted text, read by the rules (quick; ``/prepare`` does the CRM and the name model)."""
+    drafts = request_text.parse_requests(body.text)
+    if not drafts:
+        raise AppError("INVALID", L("Nothing to read", "Δεν υπάρχει κείμενο"),
+                       L("Paste the request text first.", "Επικολλήστε πρώτα το κείμενο της ζήτησης."))
+    return {"drafts": [d.model_dump() for d in drafts]}
+
+
+@app.post("/api/autorequest/link")
+def autorequest_link(body: RequestLinkBody):
+    """An ``autorequest:details?…`` / ``autorequest:freeform?text=…`` link (see docs/AUTOREQUEST_LINKS.md): its
+    requests, the agent it names and the fields it has that AutoRequest does not know."""
+    params = {k.lower(): v for k, v in body.params.items()}
+    agent = params.pop("agent", None)
+    agent = (agent[0] if isinstance(agent, list) and agent else agent) or None
+    if body.kind == "freeform":
+        text = params.get("text")
+        text = "\n".join(text) if isinstance(text, list) else (text or "")
+        return {"drafts": [d.model_dump() for d in request_text.parse_requests(text)], "agent": agent, "unknown_params": []}
+    draft, unknown, _ = request_text.from_params(params)
+    return {"drafts": [draft.model_dump()], "agent": agent, "unknown_params": unknown}
+
+
+@app.post("/api/autorequest/prepare")
+def autorequest_prepare(body: PrepareBody):
+    """One request: the name model's reading, its places in the CRM, the buyer's contact, saved before or not."""
+    crm = _bulk_crm()
+    try:
+        return _prepared_reply(autorequest.prepare(crm, ledger, body.draft, agent=body.agent,
+                                                   unknown_params=body.unknown_params))
+    finally:
+        crm.close()
+
+
+@app.post("/api/autorequest/save")
+def autorequest_save(body: autorequest.SaveRequest):
+    crm = _bulk_crm()
+    try:
+        return autorequest.save(crm, ledger, settings_store.get(), body)
+    finally:
+        crm.close()
+
+
+@app.get("/api/autorequest/matches/{request_id}")
+def autorequest_matches(request_id: int):
+    crm = _bulk_crm()
+    try:
+        return autorequest.matches(crm, request_id)
+    finally:
+        crm.close()
+
+
+@app.post("/api/autorequest/{request_id}/delete")
+def autorequest_delete(request_id: int):
+    crm = _bulk_crm()
+    try:
+        return autorequest.delete(crm, ledger, request_id)
+    finally:
+        crm.close()
 
 
 # --- ledger / developer tools ----------------------------------------------------------

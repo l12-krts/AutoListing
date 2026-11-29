@@ -53,6 +53,9 @@ class BaseScraper:
         self.blocked_waits_used = 0
         # Set when the site stopped answering part-way: search() then returns what it found so far.
         self.stopped_early: Optional[AppError] = None
+        # Ids of found ads that were uploaded before the period and are there only because they changed in it
+        # (``include_changed``), when the site's results tell (spitogatos does; xe.gr shows no change date).
+        self.changed_ids: set[str] = set()
 
     # -- pacing -------------------------------------------------------------------------
     def throttle(self) -> None:

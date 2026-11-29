@@ -18,6 +18,14 @@ import type {
   Meta,
   NameModelStatus,
   NameTryResult,
+  OpenedRequest,
+  ParsedRequests,
+  PreparedRequest,
+  RequestDraft,
+  RequestMatch,
+  RequestMeta,
+  SavedRequest,
+  SaveRequestBody,
   SearchCriteria,
   Settings,
   Text,
@@ -188,6 +196,26 @@ export const api = {
   },
   /** Show a saved file in the system's file manager (desktop app only). */
   showInFolder: (filePath: string) => (window as unknown as { autolisting?: DesktopBridge }).autolisting?.showInFolder?.(filePath),
+  /** Ad links opened as autolisting:<link> (desktop app only, e.g. a browser extension's button). */
+  onOpenLinks: (callback: (links: string[]) => void): (() => void) =>
+    (window as unknown as { autolisting?: DesktopBridge }).autolisting?.onOpenLinks?.(callback) ?? (() => undefined),
+  // AutoRequest: a buyer's request from text / an autorequest: link → a CRM request and its matches.
+  requestMeta: () => request<RequestMeta>("/api/autorequest/meta"),
+  /** Every request in a pasted text (rules only). */
+  parseRequests: (text: string) =>
+    request<ParsedRequests>("/api/autorequest/parse", { method: "POST", body: JSON.stringify({ text }) }),
+  requestFromLink: (link: OpenedRequest) =>
+    request<ParsedRequests>("/api/autorequest/link", { method: "POST", body: JSON.stringify(link) }),
+  /** One request: the CRM's places, the buyer's contact, the name model's reading, saved before or not. */
+  prepareRequest: (body: { draft: RequestDraft; agent?: string | null; unknown_params?: string[] }) =>
+    request<PreparedRequest>("/api/autorequest/prepare", { method: "POST", body: JSON.stringify(body) }),
+  saveRequest: (body: SaveRequestBody) =>
+    request<SavedRequest>("/api/autorequest/save", { method: "POST", body: JSON.stringify(body) }),
+  requestMatches: (id: number) => request<RequestMatch[]>(`/api/autorequest/matches/${id}`),
+  deleteRequest: (id: number) =>
+    request<{ deleted: boolean; contact_deleted: boolean }>(`/api/autorequest/${id}/delete`, { method: "POST" }),
+  onOpenRequests: (callback: (requests: OpenedRequest[]) => void): (() => void) =>
+    (window as unknown as { autolisting?: DesktopBridge }).autolisting?.onOpenRequests?.(callback) ?? (() => undefined),
   canShowInFolder: () => !!(window as unknown as { autolisting?: DesktopBridge }).autolisting?.showInFolder,
 };
 
@@ -196,6 +224,8 @@ export const api = {
 interface DesktopBridge {
   saveDownload?: (apiPath: string, name: string) => Promise<{ path?: string; cancelled?: boolean }>;
   showInFolder?: (filePath: string) => void;
+  onOpenLinks?: (callback: (links: string[]) => void) => () => void;
+  onOpenRequests?: (callback: (requests: OpenedRequest[]) => void) => () => void;
 }
 
 /** A file the backend sends (an export), or the backend's error. */

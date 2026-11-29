@@ -19,6 +19,52 @@ with both links (`mark_cross_site_duplicates`). The CRM location, office default
 apply as in a search. A link that cannot be read becomes a failed placeholder `Listing` (empty
 `property_type_label`, see `isUnreadAd`).
 
+**`autolisting:` links** (for a browser extension's "Add with AutoListing" button): opening
+`autolisting:<xe.gr or spitogatos.gr ad URL>` (also `autolisting://…`, URL-encoded, or `autolisting://open?url=…`)
+starts a manual upload of that ad straight away. `electron/main.cjs` registers the scheme (package.json `protocols`
+for the installers, `setAsDefaultProtocolClient` at start on Windows/macOS, a `~/.local/share/applications`
+`.desktop` file + `xdg-mime` for the AppImage; never from a repo checkout), keeps one app instance
+(`requestSingleInstanceLock`: a second launch hands its link over and quits; macOS `open-url`), accepts only
+xe.gr / spitogatos.gr addresses (`adLinkFrom`; any page can open such a link) and sends them to the window
+(`open-links` IPC, queued until the page says `links-ready`). `App.tsx` starts them like pasted links; links that
+arrive during a run wait for it; without a CRM login they wait in the "Add by link" box.
+
+**AutoRequest** (click the logo: the app switches between AutoListing, light blue, and AutoRequest, orange; `data-app` on
+`<html>` sets krts.ui's `--krts-primary*` tokens in `index.css`): a buyer's request (Ζήτηση) into the CRM, then the
+CRM's own matching listings. `AutoRequest.tsx`, `/api/autorequest/*`, `app/autorequest.py`, `processing/request_text.py`.
+* A paste can hold several requests (`split_requests`); they are gone through one at a time ("2 of 11", Skip / Next;
+  the next one is prepared while the user checks this one). `/api/autorequest/parse` returns the drafts (rules only),
+  `/prepare` does the CRM and the name model for one. Text is read by rules (`parse_text`) in three forms:
+  * the "LIVE at Spitogatos" e-mail: code, date, contact line, the "ψάχνει ακίνητο" line (its price = the most they pay,
+    its size = the least), then the message, which wins (105-140 τμ, 3 δωμάτια, the areas it lists, χρονολογίας από 2010);
+  * the Spitogatos requests list (entries "ΟΝΟΜΑ  25 Νοε 2026  +30…  e-mail  Μήνυμα …  Στοιχεία ακινήτου  Διαθέσιμο προς:
+    …  Κατηγορία ακινήτου: Κατοικία, Διαμέρισμα …  Περιοχές ενδιαφέροντος  Χαλάνδρι (Αθήνα - Βόρεια Προάστια) …"; each
+    area keeps its own wider place). The office's "ΖΗΤΗΣΗ <CRM request id>" line above an entry = already in the CRM
+    (shown, not saved again); "$$" is left out. The site's generated message ("Αναζητώ κατοικία προς ενοικίαση στις
+    περιοχές …") adds nothing; a written one wins as above, its places only as guesses inside the listed areas' counties;
+  * free call notes: the same rules over the whole text, with capitalised words as place guesses kept only when the CRM
+    has that place.
+* Types: `request_text.REQUEST_TYPES` = the listing types + the request-only ones (Γκαρσονιέρα 4, Επαγγελματικός Χώρος
+  34, Διαμέρισμα επαγγ. 35, Ιατρείο 32…, `EstateSvc::LookupData&id=0`). A specific type beats a category word; a bare
+  category is the office's usual set (`GENERIC_TYPES`: Κατοικία → 1, 3, 5, 6, 7; Επαγγ. Στέγη → 22, 34, 35). "Αποθήκη" is
+  a warehouse when it is what they look for, a storage room (extra) next to a home.
+* The name model (when downloaded) reads only a message that says more than the site's sentence, and only for the fields
+  the rules left empty (`missing_fields`). A 1.5B model invents numbers when given room (a phone as a price, the size as a
+  price), so it answers a list of facts `{field, quote, value}` (`model_grammar`), and a fact counts only when its quote
+  is in the text and says it (`check_fact`: the number is in the quote, on the right side of "έως"/"από", with its own
+  word — υπνοδωμάτια, μπάνια, όροφος, τ.μ.; a place is capitalised words of the text). ~5–60 s on 2 threads.
+* Places are matched to `SearchLocation` (abbreviations "Ν. Σμύρνη"; same-name places told apart by the site's
+  "(Αθήνα - Βόρεια Προάστια)", then the other places' county, then Attica).
+* The contact follows the owner rules (phone, then e-mail, linked unchanged; else "ΕΠΩΝΥΜΟ ΟΝΟΜΑ" in Greek capitals
+  **without** the owners' "@", gender → Προσφώνηση, lead source Spitogatos).
+* The agent: "Automatic" (default) saves the request for ΓΡΑΜΜΑΤΕΑΣ (`SECRETARY`, by name in `GetAgents`), then moves it
+  (`transferRequestOwnership`) to the agent who has the most of its matching listings (tie: the newest match's agent; no
+  matches: stays with ΓΡΑΜΜΑΤΕΑΣ). The user can pick an agent instead.
+* `autorequest:details?<fields>` / `autorequest:freeform?text=<text>` links (`docs/AUTOREQUEST_LINKS.md`; Electron
+  `requestLinkFrom`, `open-requests` IPC, the same registration and single instance as `autolisting:`) save straight
+  away when nothing is missing (an area, the size an active home request needs); otherwise the form waits.
+* The same site request is not saved twice (ledger `requests.dedupe_key`: the code, or phone + date for the list).
+
 **Bulk editor** (header nav "Bulk changes" → `BulkEditor.tsx` + `components/bulk/`, `/api/bulk/*`, `app/bulk.py`):
 finds CRM listings with the panel grid's own search (`EstateSvc::SearchRequest`), downloads them as .xlsx with
 chosen columns (openpyxl), and changes many at once: price, status, responsible agent, service agent, street
@@ -46,7 +92,8 @@ backend/app/
   scrapers/         xe.py, spitogatos.py — return PRIVATE listings only (raw dicts)
   bulk.py           bulk editor: CRM listing search, .xlsx export, preview + confirmed bulk changes
   full_export.py    bulk editor's full export: every field + photo into a password-protected .alx (AES zip)
-  processing/       links.py (pasted ad links → site + id), vocab.py (CRM ids/values), normalize.py (raw → models.Listing),
+  autorequest.py    AutoRequest: request text/link → CRM places, buyer contact, UpdateRequest, matches, delete
+  processing/       links.py (pasted ad links → site + id), request_text.py (buyer request text / link fields → RequestDraft), vocab.py (CRM ids/values), normalize.py (raw → models.Listing),
                     places.py (same-name places told apart by county), defaults.py (office defaults for homes),
                     enrich.py (CRM location match, "same
                     property" + merging the other site's twin), update.py (updating the CRM listing of the
@@ -114,6 +161,10 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   (`update.form_payload` + agents) and are read back; anything else that changed stops the batch. Every
   change goes into the ledger's `bulk_changes` table with the value before. Dry run is respected. Searches
   and uploads refuse to start while a batch runs. Status / agents use the panel's own mass methods.
+* **AutoRequest** only creates: a buyer contact (when none is found by phone / e-mail) and a request, exactly as the
+  request form saves a new one (`autorequest.request_payload`), read back after saving. It deletes only requests in its
+  ledger table (`requests`), and their contact only when it created it and the contact has no other request or listing.
+  Dry run is respected.
 * Outside the bulk editor: never delete a CRM record that AutoListing did not create (ledger rows with `action = 'created'`; rows
   with `action = 'updated'` are never deleted). `delete_created` re-reads the listing by code and refuses if
   the ID differs, and keeps a contact that has other listings.
@@ -175,6 +226,20 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   an "originalimages" document, `RestoreOriginalImage`) and `<ImagePath>.thumb` (300 px). An unknown path answers
   **200 with a "no photo" placeholder**, not 404 (`photos.crm_photo_url`, `crm_placeholder_url`).
 * Delete listing: `DeleteListings {Listings: [{ID, ListingCode, Statusid: 3}]}`.
+* Requests (Ζητήσεις; panel `partials/RequestEdit.html`, `admin-built.js` is at `/panel/admin-built.js`):
+  * Create: `AdminSvc::UpdateRequest&id=-1` with `{Payload, Delta: null}` returns the new id. The payload has
+    `Customer` = the contact's `CustomerDetails` record, `OwnerID` = the agent, `Statusid` (`autorequest.REQUEST_STATUSES`;
+    1 Ενεργή, 9 Προσωρινή), `ListingTypeID`, `ItemCategory`, `SpecificItemTypes`, `CurrentPricefrom/to`, `Sizefrom/to`,
+    `Locations [{Region, County, City, District}]`, `Description` (= ΣΗΜΕΙΩΣΕΙΣ ΜΟΥ; `Comcus` = Παρατηρήσεις Πελάτη).
+  * Tags are ranges `{ID, TypeID: 6, TagValue: {From, To}}` (Υ/Δ 6, Μπάνια 50, Κατασκευή 10, Όροφος 5: −1 basement,
+    0 ground floor) or yes/no TypeID 4.
+  * The form refuses an active home request without `Sizefrom`.
+  * Read: `RequestDetailsFull&id=` → `{Res: {Reqdata}}`. List: `SearchRequestData&status=-1 {CustomerID|Offset, Limit}`
+    → `{Requests}`.
+  * The CRM's matching: `GetMatchReqs&id=` (listing rows with `OwnerID`). Delete: `RemoveRequests {Id}`. The panel page
+    is `/panel/requests/<id>`.
+  * Change the agent: `transferRequestOwnership {Requests: [ids], ToUserID}`. The agent is then the record's
+    `Res.Ownerid`; `Reqdata.OwnerID` keeps the saved form's value (the panel copies `Ownerid` over it when it reads).
 * Status 10 = Ιδιωτικό-Εμπιστευτικό (Διαθέσιμο). Lead source 20 = Χρυσή Ευκαιρία (xe), 30 = Spitogatos.
 * Attribute tags `{ID, TypeID, TagValue}`: TypeID 1 int, 2 fixed-list text, 4 bool. Allowed values are in
   `vocab.CRM_OPTIONS`. Note "Xωρίς θέρμανση" starts with a **Latin X** in the CRM. Each tag definition has
@@ -250,7 +315,13 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   early. Detail `creation_date` = "9 Οκτωβρίου 2026". The "Ad posted" filter is sent as
   `publication_age=<days>` (xe's "Ηλικία αγγελίας", any number of days, counted from the ad's last
   publication, so a superset of "created within"): 24 h in Χαλάνδρι = 61 ads / 2 pages instead of 132
-  pages. `system_age` does nothing. `minimum_level` is unverified, so the floor filter runs client-side.
+  pages. It counts whole 24 h periods back from now, while the app's period starts at 00:00 of the day N days
+ago (`filters.posted_cutoff`, as on spitogatos), so `publication_age = N + 1` is sent and the result rows' relative
+age is compared with how far that period reaches back now (`filters.period_days`/`too_old`: xe's "πριν από 2
+ημέρες" is ≥ 1.5 days and can be yesterday morning). With `publication_age=N` and a plain N-day age check, "24 h"
+missed everything from yesterday before this hour. xe has no change date, so it never finds older ads that only
+changed (spitogatos does: its step says how many of its private ads are those, `ScraperBase.changed_ids`).
+`system_age` does nothing. `minimum_level` is unverified, so the floor filter runs client-side.
   Phone: `/services/property_contact_details/<id>`.
   A removed ad gives 404 (or redirects to results): `ListingGoneError`, skipped quietly.
 * **xe.gr reCAPTCHA** (`app/captcha.py`, `HumanCheck`): on a 403/429, `XeScraper._pass_human_check` opens

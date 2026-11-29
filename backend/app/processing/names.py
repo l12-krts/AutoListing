@@ -192,6 +192,23 @@ def first_name_choices(word: str) -> tuple[str, ...]:
     return tuple(name for name in GENDER if can_spell(word, name))
 
 
+def listed_spelling(model_first: Optional[str], first_words: list[str]) -> Optional[str]:
+    """The model's first name with each part that is a listed first name spelled as the list spells it: the model
+    wrote "Evangelos-Angelos" as ΕΥΑΓΓΕΛΟΣ-ΑΝΓΕΛΟΣ, the list has ΑΓΓΕΛΟΣ. Parts are matched by position."""
+    if not model_first:
+        return model_first
+    written = [p for w in first_words for p in re.split(r"[-\s]+", w) if p]
+    parts = re.split(r"([-\s]+)", model_first)
+    words = parts[::2]
+    if len(words) != len(written):
+        return model_first
+    for i, (mine, theirs) in enumerate(zip(words, written)):
+        choices = first_name_choices(theirs)
+        if choices and mine not in choices:
+            parts[2 * i] = choices[0]
+    return "".join(parts)
+
+
 # -- names of people who are not Greek -------------------------------------------------
 
 # Endings of foreign surnames that Greek names never have: Ivanova, Popescu, Kowalski, Shevchenko.

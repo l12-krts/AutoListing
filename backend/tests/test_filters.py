@@ -1,7 +1,7 @@
 """Floor / "ad posted" filters, and how the scrapers use them (fake browser, no network)."""
 
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -67,6 +67,17 @@ def test_posted_filter_and_xe_relative_ages():
     assert relative_age_days("κάτι άλλο") is None
 
 
+def test_xe_age_is_compared_with_the_period_as_it_reaches_back_now():
+    """"24 h" starts at 00:00 yesterday: at 20:00 that is 1.83 days back, so xe's "πριν από 2 ημέρες" (1.5 days
+    or more) may still be in it and is kept for its creation date to decide; just after midnight it is not."""
+    day = SearchCriteria(posted_within_days=1)
+    two_days = relative_age_days("πριν από 2 ημέρες")
+    assert not too_old(two_days, day, now=datetime(2026, 11, 29, 20, 0))
+    assert too_old(two_days, day, now=datetime(2026, 11, 29, 0, 30))
+    assert too_old(relative_age_days("πριν από 3 ημέρες"), day, now=datetime(2026, 11, 29, 23, 59))
+    assert not too_old(relative_age_days("πριν από 23 ώρες"), day, now=datetime(2026, 11, 29, 0, 1))
+
+
 def test_spitogatos_uses_the_sites_own_date_choices():
     assert uploaded_after_token(None) is None
     assert uploaded_after_token(1) == "24hours"
@@ -113,7 +124,9 @@ def test_xe_search_filters_on_the_results_and_stops_at_old_ads():
     assert len(result_urls) == 2
     query = parse_qs(urlparse(result_urls[0]).query)
     assert query["sorting"] == ["create_desc"]
-    assert query["publication_age"] == ["7"]  # xe filters by age itself: 24 h is ~2 pages, not ~130
+    # xe filters by age itself (24 h is ~2 pages, not ~130), in 24 h periods from now: one more covers the
+    # app's period, which starts at 00:00 of the day 7 days ago (as on spitogatos).
+    assert query["publication_age"] == ["8"]
 
 
 def test_xe_sends_no_age_filter_without_a_date_limit():
@@ -179,3 +192,16 @@ def test_spitogatos_search_filters_and_stops_at_old_ads():
     assert [f["id"] for f in found] == [1, 3]
     assert "dateUploadedAfter" not in browser.urls[-1]
     assert len([u for u in browser.urls if "search-results" in u]) == 1
+    assert scraper.changed_ids == {"3"}  # reported apart: "… · 1 of them older ads that changed"
+
+
+def test_xe_last_24_hours_covers_the_same_period_as_spitogatos():
+    """The app's "24 h" starts at 00:00 yesterday (as spitogatos and the creation date are checked). xe's
+    publication_age counts 24 h periods back from now, so 1 missed ads from yesterday morning: 2 is sent and
+    the relative age leaves out what is certainly older."""
+    pages = [[_xe_item(1, age="πριν από 3 ώρες"), _xe_item(2, age="πριν από 1 ημέρα"), _xe_item(3, age="πριν από 3 ημέρες")]]
+    browser = FakeBrowser(_xe_answer(pages))
+    found = XeScraper(browser).search(SearchCriteria(areas=[AREA], posted_within_days=1))
+    assert [f["id"] for f in found] == ["ad-1", "ad-2"]
+    query = parse_qs(urlparse([u for u in browser.urls if "map_search" in u][0]).query)
+    assert query["publication_age"] == ["2"]

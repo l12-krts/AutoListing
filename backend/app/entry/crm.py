@@ -263,6 +263,58 @@ class CRMClient:
         self.ensure_login()
         self.call("AdminSvc::UpdateCustomer", {"Customerid": customer_id, "Customercode": customer_code, "Status": 3})
 
+    def customer_record(self, customer_id: int) -> dict:
+        """The contact's full record (``CustomerDetails``), as the request form sends it in a request's ``Customer``."""
+        self.ensure_login()
+        records = self.call("AdminSvc::CustomerDetails", http="GET", params={"id": str(customer_id)}) or []
+        return records[0] if isinstance(records, list) and records else records if isinstance(records, dict) else {}
+
+    # -- buyer requests (Ζητήσεις), AutoRequest -------------------------------------------
+    def request_url(self, request_id: int) -> str:
+        return f"{self.base_url}/panel/requests/{request_id}"
+
+    def search_requests(self, filters: dict, status: int = -1) -> list[dict]:
+        """The panel's request list (``SearchRequestData``), read-only. ``{"CustomerID": id}`` = one contact's."""
+        self.ensure_login()
+        result = self.call("AdminSvc::SearchRequestData", filters, params={"status": str(status)})
+        if isinstance(result, dict):
+            return result.get("Requests") or []
+        return result or []
+
+    def request_details(self, request_id: int) -> dict:
+        """``RequestDetailsFull``: ``{"Res": {…, "Reqdata": {the saved payload}}, "CustInfo", "Tags"}``."""
+        self.ensure_login()
+        return self.call("AdminSvc::RequestDetailsFull", http="GET", params={"id": str(request_id)}) or {}
+
+    def create_request(self, payload: dict) -> int:
+        """Create a request exactly as the form does (``UpdateRequest`` with ID -1 and no delta). Returns its id."""
+        self.ensure_login()
+        if payload.get("ID") != -1:
+            raise ValueError("create_request only creates new requests (ID must be -1)")
+        result = self.call("AdminSvc::UpdateRequest", {"Payload": payload, "Delta": None}, params={"id": "-1"}, retries=0)
+        request_id = result.get("ID") if isinstance(result, dict) else result
+        try:
+            return int(request_id)
+        except (TypeError, ValueError):
+            raise CRMError(L("The CRM did not return the new request's id.",
+                             "Το CRM δεν επέστρεψε τον κωδικό της νέας ζήτησης."), details=str(result)[:2000]) from None
+
+    def request_matches(self, request_id: int) -> list[dict]:
+        """The CRM's own matching (the request page's "Ακίνητα που ταιριάζουν", ``GetMatchReqs``), read-only."""
+        self.ensure_login()
+        return self.call("AdminSvc::GetMatchReqs", http="GET", params={"id": str(request_id)}) or []
+
+    def transfer_requests(self, request_ids: list[int], agent_id: int) -> None:
+        """Move requests to another agent (the request list's "Μεταφορά", ``transferRequestOwnership``). AutoRequest
+        uses it only on a request it has just created."""
+        self.ensure_login()
+        self.call("AdminSvc::transferRequestOwnership", {"Requests": [int(i) for i in request_ids], "ToUserID": int(agent_id)})
+
+    def remove_request(self, request_id: int) -> None:
+        """Delete a request. Only call this for requests recorded in our own ledger."""
+        self.ensure_login()
+        self.call("AdminSvc::RemoveRequests", {"Id": int(request_id)})
+
     def get_customer(self, customer_id: int) -> dict:
         self.ensure_login()
         return self.call("AdminSvc::GetCustomerInfoByID", http="GET", params={"id": str(customer_id)}) or {}

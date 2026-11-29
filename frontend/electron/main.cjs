@@ -128,6 +128,11 @@ async function createWindow() {
     },
   });
   mainWindow.once("ready-to-show", () => mainWindow.show());
+  // A reload starts a new page: it asks for the waiting links again (links-ready / requests-ready).
+  mainWindow.webContents.on("did-start-loading", () => {
+    linksReady = false;
+    requestsReady = false;
+  });
   // Links open in the user's normal browser, never inside the app.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
@@ -203,6 +208,163 @@ ipcMain.on("open-external", (_e, url) => {
   if (typeof url === "string" && /^https?:\/\//.test(url)) shell.openExternal(url);
 });
 
+// --- autolisting:<ad link> (e.g. a browser extension's "Add with AutoListing" button) ---------------------
+// The link is handed to the window, which starts a manual upload for it (App.tsx). Any web page can open an
+// autolisting: link, so only xe.gr / spitogatos.gr addresses are accepted.
+const SCHEME = "autolisting";
+const pendingLinks = [];
+let linksReady = false;
+
+/** "autolisting:https://www.xe.gr/…", "autolisting://https://…", "autolisting:https%3A%2F%2F…" or
+ * "autolisting://open?url=…" → the ad's address, or null when it is not an xe.gr / spitogatos.gr link. */
+function adLinkFrom(raw) {
+  if (typeof raw !== "string" || !raw.toLowerCase().startsWith(`${SCHEME}:`)) return null;
+  let rest = raw.slice(SCHEME.length + 1).trim().replace(/^\/\/(?=https?)/i, "");
+  const query = rest.match(/^(?:\/\/)?[\w-]*\/?\?(?:.*&)?url=([^&]+)/i);
+  if (query) rest = query[1];
+  if (/^https?%3A/i.test(rest)) {
+    try {
+      rest = decodeURIComponent(rest);
+    } catch {
+      return null;
+    }
+  }
+  // Some browsers and Windows drop a slash or the colon of "https://" inside a custom-scheme link.
+  rest = rest.replace(/^(https?):?\/*/i, "$1://");
+  let url;
+  try {
+    url = new URL(rest);
+  } catch {
+    return null;
+  }
+  if (!/^https?:$/.test(url.protocol) || !/(^|\.)(xe\.gr|spitogatos\.gr)$/i.test(url.hostname)) return null;
+  return url.toString();
+}
+
+// --- autorequest:details?<fields> / autorequest:freeform?text=<text> (a buyer's request, AutoRequest) -------
+// Handed to the window as {kind, params}; the backend reads them (POST /api/autorequest/link,
+// docs/AUTOREQUEST_LINKS.md). Nothing is opened or fetched from them here.
+const REQUEST_SCHEME = "autorequest";
+const REQUEST_KINDS = ["details", "freeform"];
+const MAX_REQUEST_LINK = 32000; // characters: a long pasted e-mail fits, a runaway link does not
+const pendingRequests = [];
+let requestsReady = false;
+
+/** "autorequest:details?name=…&phone=…", "autorequest://details/?…", "autorequest:freeform?text=…" →
+ * {kind, params: {name: [values]}}, or null. */
+function requestLinkFrom(raw) {
+  if (typeof raw !== "string" || raw.length > MAX_REQUEST_LINK || !raw.toLowerCase().startsWith(`${REQUEST_SCHEME}:`)) return null;
+  const rest = raw.slice(REQUEST_SCHEME.length + 1).trim().replace(/^\/\//, "");
+  const m = rest.match(/^([a-z]+)\/?\??([\s\S]*)$/i);
+  if (!m || !REQUEST_KINDS.includes(m[1].toLowerCase())) return null;
+  const kind = m[1].toLowerCase();
+  const params = {};
+  try {
+    for (const [key, value] of new URLSearchParams(m[2])) (params[key.toLowerCase()] ??= []).push(value);
+  } catch {
+    return null;
+  }
+  if (kind === "freeform" && !(params.text || []).join("").trim()) return null;
+  if (kind === "details" && !Object.keys(params).length) return null;
+  return { kind, params };
+}
+
+function flushRequests() {
+  if (!requestsReady || !mainWindow || mainWindow.isDestroyed() || !pendingRequests.length) return;
+  mainWindow.webContents.send("open-requests", pendingRequests.splice(0));
+}
+
+ipcMain.on("requests-ready", () => {
+  requestsReady = true;
+  flushRequests();
+});
+
+function flushLinks() {
+  if (!linksReady || !mainWindow || mainWindow.isDestroyed() || !pendingLinks.length) return;
+  mainWindow.webContents.send("open-links", pendingLinks.splice(0));
+}
+
+function receiveLinks(args) {
+  const links = args.map(adLinkFrom).filter(Boolean);
+  const requests = args.map(requestLinkFrom).filter(Boolean);
+  const ignored = args.filter((a) => typeof a === "string" && a.toLowerCase().startsWith(`${SCHEME}:`) && !adLinkFrom(a));
+  if (ignored.length) console.warn("Ignored autolisting: links that are not xe.gr / spitogatos.gr ads:", ignored);
+  const badRequests = args.filter((a) => typeof a === "string" && a.toLowerCase().startsWith(`${REQUEST_SCHEME}:`) && !requestLinkFrom(a));
+  if (badRequests.length) console.warn("Ignored autorequest: links that are not details?… / freeform?text=…:", badRequests.length);
+  if (!links.length && !requests.length) return;
+  pendingLinks.push(...links);
+  pendingRequests.push(...requests);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+  flushLinks();
+  flushRequests();
+}
+
+ipcMain.on("links-ready", () => {
+  linksReady = true;
+  flushLinks();
+});
+
+/** Make autolisting: / autorequest: links open this app. The installer registers them too (package.json
+ * "protocols"); a copy run from the repo does not, so it never takes the links away from the installed app. */
+const SCHEMES = [SCHEME, REQUEST_SCHEME];
+function registerScheme() {
+  if (!app.isPackaged) return;
+  try {
+    if (process.platform === "linux") registerLinuxScheme();
+    else for (const scheme of SCHEMES) app.setAsDefaultProtocolClient(scheme);
+  } catch (err) {
+    console.warn("Could not register the autolisting: / autorequest: link handlers:", err);
+  }
+}
+
+// An AppImage is not installed, so nothing tells the desktop it handles autolisting: links: a .desktop file
+// in the user's applications folder does (pointing at this AppImage, wherever it is now).
+function registerLinuxScheme() {
+  const appImage = process.env.APPIMAGE;
+  if (!appImage) return SCHEMES.forEach((scheme) => app.setAsDefaultProtocolClient(scheme));
+  const dir = path.join(app.getPath("home"), ".local", "share", "applications");
+  const file = path.join(dir, "autolisting-links.desktop");
+  const entry = [
+    "[Desktop Entry]",
+    "Type=Application",
+    "Name=AutoListing",
+    `Exec="${appImage.replace(/"/g, '\\"')}" %u`,
+    "Terminal=false",
+    "NoDisplay=true",
+    `MimeType=${SCHEMES.map((scheme) => `x-scheme-handler/${scheme};`).join("")}`,
+    "",
+  ].join("\n");
+  fs.mkdirSync(dir, { recursive: true });
+  if (!fs.existsSync(file) || fs.readFileSync(file, "utf8") !== entry) fs.writeFileSync(file, entry);
+  try {
+    execFileSync("xdg-mime", ["default", "autolisting-links.desktop", ...SCHEMES.map((scheme) => `x-scheme-handler/${scheme}`)], {
+      stdio: "ignore",
+      timeout: 10000,
+    });
+  } catch {
+    /* xdg-utils missing: the browser asks which program to use */
+  }
+}
+
+// One AutoListing at a time: a link clicked while it runs reaches this window (Windows / Linux start a second
+// copy with the link in its command line, which hands it over and quits).
+const isPrimary = app.requestSingleInstanceLock();
+if (!isPrimary) {
+  app.quit();
+} else {
+  app.on("second-instance", (_event, argv) => receiveLinks(argv));
+  // macOS hands links over with an event, also before the app is ready.
+  app.on("open-url", (event, url) => {
+    event.preventDefault();
+    receiveLinks([url]);
+  });
+  receiveLinks(process.argv.slice(1));
+}
+
 // No File/Edit/View/Window bar in the window. macOS keeps a minimal app + Edit menu in the system
 // bar, because there copy/paste and Quit shortcuts only work through the menu.
 function setMenu() {
@@ -210,7 +372,9 @@ function setMenu() {
 }
 
 app.whenReady().then(() => {
+  if (!isPrimary) return;
   setMenu();
+  registerScheme();
   return createWindow();
 });
 app.on("window-all-closed", () => app.quit());

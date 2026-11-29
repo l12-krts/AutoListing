@@ -414,3 +414,153 @@ export interface BulkTask {
   results: { id: number; code?: string | null; label: string; status: "done" | "failed" | "unchanged" | "dry_run"; error?: Text | null }[];
   message?: Text | null;
 }
+
+// --- AutoRequest: a buyer's request (Ζήτηση) read from text or an autorequest: link ---------------------
+export type RequestSource = "spitogatos" | "notes" | "link";
+
+export interface RequestDraft {
+  source: RequestSource;
+  source_code: string | null;
+  submitted: string | null;
+  name: string | null;
+  phone: string | null;
+  email: string | null;
+  listing_type: "sale" | "rent";
+  property_types: string[];
+  price_min: number | null;
+  price_max: number | null;
+  size_min: number | null;
+  size_max: number | null;
+  areas: string[];
+  area_guesses: string[];
+  area_context: string | null;
+  bedrooms_min: number | null;
+  bathrooms_min: number | null;
+  year_min: number | null;
+  floor_min: number | null;
+  parking: boolean | null;
+  elevator: boolean | null;
+  storage: boolean | null;
+  furnished: boolean | null;
+  pets: boolean | null;
+  autonomous_heating: boolean | null;
+  message: string | null;
+  summary_line: string | null;
+  contact_hours: string | null;
+  /** The office's "ΖΗΤΗΣΗ <id>" mark: already in the CRM as this request. */
+  existing_request_id: number | null;
+  notes: string;
+  from_model: string[];
+  guessed: string[];
+}
+
+export interface RequestLocation {
+  name: string;
+  written?: string | null;
+  label: string;
+  path?: string | null;
+  region_id: number;
+  county_id: number;
+  city_id?: number | null;
+  district_id?: number | null;
+  crm_location_id?: number | null;
+  county?: string | null;
+}
+
+export interface RequestSummary {
+  id: number;
+  url: string;
+  summary: string;
+  created: string | null;
+  agent: string | null;
+  status: string | null;
+}
+
+export interface RequestContact {
+  existing_id: number | null;
+  existing_name: string | null;
+  existing_requests: RequestSummary[];
+  last_name: string | null;
+  first_name: string | null;
+  gender: "male" | "female" | null;
+  name_source: string | null;
+}
+
+export interface PreparedRequest {
+  draft: RequestDraft;
+  locations: RequestLocation[];
+  unmatched: string[];
+  contact: RequestContact;
+  /** Saved before: by AutoRequest, or the office's "ΖΗΤΗΣΗ <id>" mark (noted). */
+  duplicate: { request_id: number; url: string; created_at: string | null; noted: boolean } | null;
+  agent_id: number | null;
+  agent_unknown: string | null;
+  unknown_params: string[];
+  warnings: Text[];
+  /** A link may save it straight away: an area and the size are there, not saved before. */
+  ready: boolean;
+}
+
+export interface RequestMatch {
+  id: number;
+  code: string;
+  url: string;
+  type: string | null;
+  deal: string | null;
+  place: string | null;
+  address: string | null;
+  price: number | null;
+  size: number | null;
+  status: string | null;
+  status_id: number | null;
+  photo: string | null;
+  updated: string | null;
+}
+
+export interface SavedRequest {
+  request_id?: number;
+  url?: string;
+  contact_id?: number;
+  contact_created?: boolean;
+  warnings?: Text[];
+  matches?: RequestMatch[];
+  duplicate?: boolean;
+  dry_run?: boolean;
+  /** Who got it: chosen, ΓΡΑΜΜΑΤΕΑΣ (no matches), or the agent of most matching listings. */
+  agent?: { id: number; name: string | null; reason: "chosen" | "secretary" | "matches"; matches: number };
+}
+
+/** The requests read from a paste or a link (rules only; each is prepared on its own). */
+export interface ParsedRequests {
+  drafts: RequestDraft[];
+  agent?: string | null;
+  unknown_params?: string[];
+}
+
+export interface SaveRequestBody {
+  draft: RequestDraft;
+  locations: RequestLocation[];
+  /** null: automatic (ΓΡΑΜΜΑΤΕΑΣ, then the agent of most matching listings). */
+  agent_id: number | null;
+  status_id: number;
+  contact_id: number | null;
+  last_name: string | null;
+  first_name: string | null;
+  gender: "male" | "female" | null;
+}
+
+export interface RequestMeta {
+  agents: { id: number; name: string }[];
+  secretary_id: number | null;
+  statuses: { id: number; name: string }[];
+  property_types: Record<string, { label: string; category: Category }>;
+  dry_run: boolean;
+  model_ready: boolean;
+  today: string;
+}
+
+/** An autorequest: link handed over by the desktop app. */
+export interface OpenedRequest {
+  kind: "details" | "freeform";
+  params: Record<string, string[]>;
+}

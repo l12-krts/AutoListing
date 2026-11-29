@@ -197,8 +197,11 @@ class XeScraper(BaseScraper):
         if criteria.posted_within_days:
             # xe's "Ηλικία αγγελίας" filter (any number of days). It counts from the ad's last
             # publication, which is never before its creation, so it never drops a wanted ad; the
-            # exact creation date is checked on each ad afterwards.
-            params.append(("publication_age", str(criteria.posted_within_days)))
+            # exact creation date is checked on each ad afterwards. It counts whole 24 h periods back
+            # from now, but the app's period starts at 00:00 of the day N days ago (``posted_cutoff``,
+            # as on spitogatos): N + 1 covers it ("24 h" = N 1 alone missed yesterday morning's ads),
+            # and ``too_old`` / the creation date leave out what is older.
+            params.append(("publication_age", str(criteria.posted_within_days + 1)))
         # Newest first: the most useful ads come first, and "ad posted" searches can stop early.
         params += [("sorting", "create_desc"), ("page", str(page))]
         return f"{BASE}/property/results?{urlencode(params)}"
