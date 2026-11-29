@@ -137,6 +137,7 @@ async function createWindow() {
   let api;
   try {
     api = await startBackend();
+    apiBase = api;
   } catch (err) {
     const greek = app.getLocale().toLowerCase().startsWith("el");
     dialog.showMessageBoxSync({
@@ -155,6 +156,48 @@ async function createWindow() {
   if (devUrl) await mainWindow.loadURL(`${devUrl}?api=${encodeURIComponent(api)}`);
   else await mainWindow.loadFile(path.join(__dirname, "..", "dist", "index.html"), { query: { api } });
 }
+
+let apiBase = null;
+
+// Saves a file the backend serves (a full export, possibly gigabytes) where the user picks, streaming it
+// straight to disk instead of through the page's memory. → {path} or {cancelled: true}.
+ipcMain.handle("save-download", async (_e, apiPath, suggestedName) => {
+  if (!apiBase || typeof apiPath !== "string" || !apiPath.startsWith("/api/")) throw new Error("Bad download path");
+  const name = String(suggestedName || "download").replace(/[\\/:*?"<>|]/g, "_");
+  const ext = path.extname(name).slice(1);
+  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+    defaultPath: path.join(app.getPath("downloads"), name),
+    filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }] : [],
+  });
+  if (canceled || !filePath) return { cancelled: true };
+  const partPath = `${filePath}.part`;
+  await new Promise((resolve, reject) => {
+    const req = http.get(`${apiBase}${apiPath}`, (res) => {
+      if (res.statusCode !== 200) {
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => (body += chunk));
+        res.on("end", () => reject(new Error(`HTTP ${res.statusCode}: ${body.slice(0, 500)}`)));
+        return;
+      }
+      const out = fs.createWriteStream(partPath);
+      res.pipe(out);
+      out.on("finish", resolve);
+      out.on("error", reject);
+      res.on("error", reject);
+    });
+    req.on("error", reject);
+  }).catch((err) => {
+    fs.rmSync(partPath, { force: true });
+    throw err;
+  });
+  fs.renameSync(partPath, filePath);
+  return { path: filePath };
+});
+
+ipcMain.on("show-in-folder", (_e, filePath) => {
+  if (typeof filePath === "string" && fs.existsSync(filePath)) shell.showItemInFolder(filePath);
+});
 
 ipcMain.on("open-external", (_e, url) => {
   if (typeof url === "string" && /^https?:\/\//.test(url)) shell.openExternal(url);

@@ -7,7 +7,8 @@ libraries read) made for moving the listings to another system::
     manifest.json                 format, version, when, the CRM, the field catalog, one entry per listing
     README.txt                    this layout in English and Greek
     listings/<code>/listing.json  "values" (every catalog field, readable), "photos", "crm" (the CRM's own records)
-    listings/<code>/photos/01.jpg the photos as the CRM stores them, in the CRM's order
+    listings/<code>/photos/01.jpg the photos in the CRM's order: the compressed copies the CRM serves
+                                  (``/images/user/<ImagePath>``), not the originals uploaded to it
 
 Zip encryption covers the contents, not the file names (listing codes and photo numbers). JSON is deflated,
 photos are stored as they are (JPEG does not compress further). It is read-only: nothing in the CRM changes.
@@ -31,7 +32,7 @@ from .entry.crm import CRMClient
 from .errors import AppError
 from .i18n import L, Text
 from .processing import crm_fields
-from .processing.photos import crm_photo_url
+from .processing.photos import crm_photo_url, crm_placeholder_url
 
 log = logging.getLogger(__name__)
 
@@ -59,7 +60,8 @@ A zip archive (AES-256 encryption) with every field and photo of the exported CR
                                    "crm"     the CRM's own records, unchanged: "listing" (ListingDetailsFull),
                                              "grid_row" (SearchRequest row), "agents" (GetListingAgentInfo),
                                              "photos" (GetListingPhotos)
-  listings/<code>/photos/NN.ext  the photos as the CRM stores them
+  listings/<code>/photos/NN.ext  the photos in the CRM's order, the compressed copies the CRM serves
+                                 (/images/user/<ImagePath>), not the uploaded originals
 
 Field keys: f:<Key> edit-form field, d:<Key> value the CRM keeps by itself, t:<ID> attribute tag,
 e:<Key> owner assignment (Στοιχεία Ανάθεσης), plain keys are computed columns (code, status, address...).
@@ -155,6 +157,7 @@ class FullExporter:
         self.task, self.rows, self.details, self.agents = task, rows, details, agents
         self.crm_factory, self.password, self.base_url = crm_factory, password, base_url
         self.context = {"agents": agents, "base_url": base_url}
+        self.placeholder: Optional[str] = None  # SHA-256 of the CRM's "no photo" image (answer to a missing path)
 
     # -- reading one listing -------------------------------------------------------------
     def gather(self, crm: CRMClient, row: dict) -> dict:
@@ -184,6 +187,8 @@ class FullExporter:
         out["owner"] = part("Owner contact", lambda: self._customer(crm, customer_id), None) if customer_id else None
         out["notes"] = part("Notes", lambda: crm.listing_notes(listing_id) or [], [])
         items = part("Photos", lambda: crm.listing_photos(listing_id) or [], [])
+        if not items and detail.get("Images"):  # the record lists the photo paths too
+            items = [{"ImagePath": p} for p in detail["Images"] if isinstance(p, str) and p.strip()]
         out["photo_records"] = items
         photos = []
         for i, item in enumerate(items, 1):
@@ -197,11 +202,21 @@ class FullExporter:
                 log.warning("Full export: photo %s of listing %s not downloaded: %s", url, code, exc)
                 out["problems"].append(L(f"Photo {i} not downloaded: {exc}", f"Η φωτογραφία {i} δεν κατέβηκε: {exc}"))
                 continue
+            if self.placeholder and hashlib.sha256(content).hexdigest() == self.placeholder:
+                out["problems"].append(L(f"Photo {i} is missing in the CRM", f"Η φωτογραφία {i} λείπει από το CRM"))
+                continue
             photos.append({"n": i, "url": url, "content": content, "record": item})
             if self.task.cancel.is_set():
                 break
         out["photos"] = photos
         return out
+
+    def _placeholder(self, crm: CRMClient) -> Optional[str]:
+        """The CRM answers a photo path it does not have with a "no photo" image: its hash, to leave those out."""
+        try:
+            return hashlib.sha256(crm.download(crm_placeholder_url(crm.base_url or self.base_url))).hexdigest()
+        except Exception:  # noqa: BLE001 - a 404 here means missing photos are 404s too
+            return None
 
     @staticmethod
     def _customer(crm: CRMClient, customer_id: int) -> Optional[dict]:
@@ -243,6 +258,7 @@ class FullExporter:
             import pyzipper
 
             crm = self.crm_factory()
+            self.placeholder = self._placeholder(crm)
             clients = [crm] + [crm.clone() for _ in range(min(WORKERS, len(self.rows)) - 1) if hasattr(crm, "clone")]
             pool: "queue.Queue[CRMClient]" = queue.Queue()
             for client in clients:
@@ -292,7 +308,9 @@ class FullExporter:
                                     name = f"photos/{photo['n']:02d}{photo_extension(photo['content'], photo['url'])}"
                                     zf.writestr(f"listings/{folder}/{name}", photo["content"],
                                                 compress_type=pyzipper.ZIP_STORED)
-                                    photo_files.append({"file": name, "source": photo["url"], "size": len(photo["content"]),
+                                    image_path = photo["record"].get("ImagePath") if isinstance(photo["record"], dict) else None
+                                    photo_files.append({"file": name, "source": photo["url"], "image_path": image_path,
+                                                        "size": len(photo["content"]),
                                                         "sha256": hashlib.sha256(photo["content"]).hexdigest()})
                                     with task.lock:
                                         task.photos += 1

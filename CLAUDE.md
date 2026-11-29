@@ -30,10 +30,12 @@ grid rows have; the table asks `POST /api/bulk/values` for the visible page's ot
 read 6 at a time, cached until the next search) and polls `GET /api/bulk/reading` for the progress, shown on the
 table and on the export / preview buttons. The preview lists each field's before → after (long texts cut where
 they differ, `bulk.clip_pair`). **Full export** (`FullExportDialog.tsx`, `/api/bulk/full-export*`, `app/full_export.py`,
-read-only): every catalog field, the CRM's own records, owner contact (`CustomerDetails`), agents, notes and the photos as
-the CRM stores them, into one `.alx` file = a zip encrypted with AES-256 (pyzipper, WinZip AE-2, opens in 7-Zip) with a
+read-only): every catalog field, the CRM's own records, owner contact (`CustomerDetails`), agents, notes and the photos
+(the compressed copies the CRM serves, never the uploaded originals), into one `.alx` file = a zip encrypted with AES-256 (pyzipper, WinZip AE-2, opens in 7-Zip) with a
 password the user types (not saved); `manifest.json` + `listings/<code>/listing.json` + `photos/NN.jpg`. Runs in the
-background (6 listings at a time), can be stopped; only the latest file is kept in `~/.autolisting/exports/`.
+background (6 listings at a time), can be stopped; only the latest file is kept in `~/.autolisting/exports/`. Saved
+straight to disk: in Electron the `save-download` IPC (`electron/main.cjs`) shows the Save dialog and streams the file from
+the backend; in a browser it is a plain download (never a Blob).
 `BulkService.record` lets an empty ListingDetailsFull value keep the grid row's (it has `ListingAddress`,
 `ListingRegion`, `CustName`… empty, which blanked those columns in the .xlsx once a detail column was chosen); the
 preview uses the record as it is (`fill=False`). See the hard rules below for how it may touch records.
@@ -168,6 +170,10 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   `Status: 3` deletes; the bulk editor saves the `CustomerDetails` record back with only the names changed),
   `CustomerDetails&id=` for the full record (`GetCustomerInfoByID` has no `SalutationID`).
 * Photos: multipart `POST /admin/upload?listingid=<ID>` field `file`. Notes: `FetchNotes&listingid=`.
+  `GetListingPhotos&id=<ID>` → records with `ImagePath` (also ListingDetailsFull `Images`: the bare paths). The CRM
+  serves a photo at `/images/user/<ImagePath>` (its own compressed copy; the original of a processed upload is kept as
+  an "originalimages" document, `RestoreOriginalImage`) and `<ImagePath>.thumb` (300 px). An unknown path answers
+  **200 with a "no photo" placeholder**, not 404 (`photos.crm_photo_url`, `crm_placeholder_url`).
 * Delete listing: `DeleteListings {Listings: [{ID, ListingCode, Statusid: 3}]}`.
 * Status 10 = Ιδιωτικό-Εμπιστευτικό (Διαθέσιμο). Lead source 20 = Χρυσή Ευκαιρία (xe), 30 = Spitogatos.
 * Attribute tags `{ID, TypeID, TagValue}`: TypeID 1 int, 2 fixed-list text, 4 bool. Allowed values are in

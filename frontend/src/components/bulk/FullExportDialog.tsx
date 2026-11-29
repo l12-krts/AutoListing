@@ -1,12 +1,11 @@
 import { Button, Dialog, Modal } from "krts.ui";
-import { Download } from "lucide-react";
+import { Download, FolderOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { useT } from "../../lib/i18n";
 import type { FullExportTask } from "../../lib/types";
 import { useApp } from "../AppContext";
 import { Callout, TextInput } from "../ui";
-import { saveFile } from "./common";
 
 const MIN_PASSWORD = 4; // the backend's full_export.MIN_PASSWORD
 const POLL_MS = 700;
@@ -34,6 +33,7 @@ export function FullExportDialog({ isOpen, ids, count, onClose }: Props) {
   const [task, setTask] = useState<FullExportTask | null>(null);
   const [starting, setStarting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savedTo, setSavedTo] = useState<string | null>(null); // "" = handed to the browser's downloads
 
   // On open: an export still running (the dialog was closed meanwhile) is shown; otherwise a new one is set up.
   useEffect(() => {
@@ -41,6 +41,7 @@ export function FullExportDialog({ isOpen, ids, count, onClose }: Props) {
     setPassword("");
     setConfirm("");
     setTask(null);
+    setSavedTo(null);
     api
       .bulkFullExportState()
       .then((s) => setTask(s && s.state === "running" ? s : null))
@@ -66,6 +67,7 @@ export function FullExportDialog({ isOpen, ids, count, onClose }: Props) {
   const start = async () => {
     setStarting(true);
     try {
+      setSavedTo(null);
       setTask(await api.bulkFullExport(ids, password, lang));
     } catch (err) {
       showError(err);
@@ -87,7 +89,8 @@ export function FullExportDialog({ isOpen, ids, count, onClose }: Props) {
     if (!task) return;
     setSaving(true);
     try {
-      saveFile(await api.bulkFullExportFile(), task.file_name);
+      const saved = await api.saveFullExport(task.file_name);
+      if (saved !== null) setSavedTo(saved);
     } catch (err) {
       showError(err);
     } finally {
@@ -115,7 +118,7 @@ export function FullExportDialog({ isOpen, ids, count, onClose }: Props) {
             )}
             {task?.state === "done" ? (
               <Button size="sm" variant="primary" isPending={saving} onPress={download} startContent={<Download className="size-4" />}>
-                {t("Download .alx")}
+                {savedTo !== null ? t("Save again") : t("Save .alx")}
               </Button>
             ) : !task || task.state !== "running" ? (
               <Button size="sm" variant="primary" isDisabled={!ready} isPending={starting} onPress={start}>
@@ -131,7 +134,7 @@ export function FullExportDialog({ isOpen, ids, count, onClose }: Props) {
             {task?.state === "error" ? <Callout tone="danger" title={t("The export failed.")}>{tx(task.message)}</Callout> : null}
             <TextInput
               label={t("File password")}
-              info={t("The .alx file is a zip archive encrypted with AES-256. Any program that opens encrypted zips (7-Zip, WinRAR, most zip libraries) opens it with this password. Inside: manifest.json, and per listing a listing.json and its photos. The password is not saved: without it the file cannot be opened.")}
+              info={t("The .alx file is a zip archive encrypted with AES-256. Any program that opens encrypted zips (7-Zip, WinRAR, most zip libraries) opens it with this password. Inside: manifest.json, and per listing a listing.json and its photos (the compressed copies the CRM serves, not the uploaded originals). The password is not saved: without it the file cannot be opened.")}
               type="password"
               autoComplete="new-password"
               value={password}
@@ -166,7 +169,22 @@ export function FullExportDialog({ isOpen, ids, count, onClose }: Props) {
             </p>
             {task.state === "done" ? (
               <Callout tone="success" title={task.file_name}>
-                {task.failed ? tn(task.failed, "{n} listing could not be read and is not in the file.", "{n} listings could not be read and are not in the file.") : t("Ready to download.")}
+                {task.failed ? tn(task.failed, "{n} listing could not be read and is not in the file.", "{n} listings could not be read and are not in the file.") : savedTo === null ? t("Ready to save.") : null}
+              </Callout>
+            ) : null}
+            {savedTo ? (
+              <Callout
+                tone="neutral"
+                title={t("Saved")}
+                action={
+                  api.canShowInFolder() ? (
+                    <Button size="xs" variant="ghost" onPress={() => api.showInFolder(savedTo)} startContent={<FolderOpen className="size-3.5" />}>
+                      {t("Show in folder")}
+                    </Button>
+                  ) : null
+                }
+              >
+                <span className="break-all">{savedTo}</span>
               </Callout>
             ) : null}
             {task.problems.length ? (

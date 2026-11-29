@@ -324,9 +324,16 @@ def test_full_export_writes_every_field_and_photo_into_a_password_protected_file
 
     crm = _crm(xe_raw)
     first = next(iter(crm.listings.values()))
-    crm.photos[first["ID"]] = ["https://crm.example/p/1.jpg", "https://crm.example/p/2.png"]
-    crm.files.update({"https://crm.example/p/1.jpg": b"\xff\xd8\xff photo one",
-                      "https://crm.example/p/2.png": b"\x89PNG\r\n\x1a\n two"})
+    # GetListingPhotos records as the CRM sends them: an ImagePath served under /images/user/ (its compressed copy).
+    paths = {first["ID"]: ["11_aa.jpg", "11_bb.png", "11_gone.jpg"]}
+    crm.listing_photos = lambda listing_id: [{"ID": n, "ImagePath": p, "Name": f"IMG_{n}.jpg"}
+                                             for n, p in enumerate(paths.get(listing_id, []))]
+    placeholder = b"\xff\xd8\xff no photo"
+    crm.files.update({"https://crm.example/images/user/11_aa.jpg": b"\xff\xd8\xff photo one",
+                      "https://crm.example/images/user/11_bb.png": b"\x89PNG\r\n\x1a\n two",
+                      # a path the CRM does not have is answered with its "no photo" image, not 404
+                      "https://crm.example/images/user/11_gone.jpg": placeholder,
+                      "https://crm.example/images/user/autolisting-no-such-photo.jpg": placeholder})
     crm.notes[first["ID"]] = ["called the owner"]
     service = BulkService()
     service.search(crm, BulkFilters())
@@ -352,6 +359,9 @@ def test_full_export_writes_every_field_and_photo_into_a_password_protected_file
         entry = next(e for e in manifest["listings"] if e["code"] == first["ListingCode"])
         doc = json.loads(zf.read(f"{entry['folder']}/listing.json"))
         assert [p["file"] for p in doc["photos"]] == ["photos/01.jpg", "photos/02.png"]
+        assert [p["image_path"] for p in doc["photos"]] == ["11_aa.jpg", "11_bb.png"]
+        assert entry["photos"] == 2 and entry["photos_listed"] == 3
+        assert any("missing in the CRM" in p for p in entry["problems"])
         assert zf.read(f"{entry['folder']}/photos/01.jpg") == b"\xff\xd8\xff photo one"
         assert doc["crm"]["listing"]["ListingCode"] == first["ListingCode"]  # the CRM's own record, unchanged
         assert doc["values"]["address"] == "Ανοίξεως 5" and doc["values"]["f:CurrentPrice"] == first["CurrentPrice"]

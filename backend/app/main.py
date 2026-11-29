@@ -368,7 +368,7 @@ def bulk_full_export_cancel():
     return bulk.full_export.snapshot() if bulk.full_export else None
 
 
-@app.get("/api/bulk/full-export/file")
+@app.api_route("/api/bulk/full-export/file", methods=["GET", "HEAD"])
 def bulk_full_export_file():
     task = bulk.full_export
     if not task or task.state != "done" or not task.path or not task.path.exists():

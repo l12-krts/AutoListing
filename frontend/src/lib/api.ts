@@ -162,11 +162,42 @@ export const api = {
     request<FullExportTask>("/api/bulk/full-export", { method: "POST", body: JSON.stringify({ ids, password, lang }) }),
   bulkFullExportState: () => request<FullExportTask | null>("/api/bulk/full-export"),
   bulkFullExportCancel: () => request<FullExportTask | null>("/api/bulk/full-export/cancel", { method: "POST" }),
-  /** The finished .alx file. */
-  bulkFullExportFile: (): Promise<Blob> => fetchFile("/api/bulk/full-export/file"),
+  /**
+   * Save the finished .alx file straight to disk: in the desktop app the system's Save dialog, then Electron
+   * streams it from the backend to that file; in a browser a normal download (streamed, never a Blob in memory).
+   * → the saved path (desktop), "" (browser: the browser saves it), or null when the user cancelled.
+   */
+  saveFullExport: async (fileName: string): Promise<string | null> => {
+    const path = "/api/bulk/full-export/file";
+    const bridge = (window as unknown as { autolisting?: DesktopBridge }).autolisting;
+    if (bridge?.saveDownload) {
+      const res = await bridge.saveDownload(path, fileName);
+      return res.cancelled ? null : (res.path ?? "");
+    }
+    const check = await fetch(`${API_BASE}${path}`, { method: "HEAD" }).catch((err) => {
+      throw networkError(path, err);
+    });
+    if (!check.ok) await fetchFile(path); // throws the backend's error ("export again")
+    const a = document.createElement("a");
+    a.href = `${API_BASE}${path}`;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return "";
+  },
+  /** Show a saved file in the system's file manager (desktop app only). */
+  showInFolder: (filePath: string) => (window as unknown as { autolisting?: DesktopBridge }).autolisting?.showInFolder?.(filePath),
+  canShowInFolder: () => !!(window as unknown as { autolisting?: DesktopBridge }).autolisting?.showInFolder,
 };
 
 /** Subscribe to a job's live events. Reconnects automatically. Returns an unsubscribe function. */
+/** What electron/preload.cjs exposes as window.autolisting. */
+interface DesktopBridge {
+  saveDownload?: (apiPath: string, name: string) => Promise<{ path?: string; cancelled?: boolean }>;
+  showInFolder?: (filePath: string) => void;
+}
+
 /** A file the backend sends (an export), or the backend's error. */
 async function fetchFile(path: string, init?: RequestInit): Promise<Blob> {
   let res: Response;

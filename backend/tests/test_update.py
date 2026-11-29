@@ -93,6 +93,10 @@ def test_photo_hash_and_crm_photo_addresses():
     assert crm_photo_url({"ID": 1, "Url": "https://cdn.example/a.jpg"}, "https://crm.example") == "https://cdn.example/a.jpg"
     assert crm_photo_url({"Path": "/photos/1/a.JPG"}, "https://crm.example") == "https://crm.example/photos/1/a.JPG"
     assert crm_photo_url({"ID": 1, "Name": "a.jpg"}, "https://crm.example") is None  # no path: cannot be fetched
+    # The CRM's own records: ImagePath is served under /images/user/ (its compressed copy, not the original).
+    assert crm_photo_url({"ID": 7, "ImagePath": "587_ab12.jpg", "Name": "IMG_1.jpg"},
+                         "https://crm.example/") == "https://crm.example/images/user/587_ab12.jpg"
+    assert crm_photo_url("587_ab12.jpg", "https://crm.example") == "https://crm.example/images/user/587_ab12.jpg"
 
 
 def test_empty_tags_count_as_missing(spitogatos_raw):
