@@ -188,6 +188,9 @@ export const api = {
   },
   /** Show a saved file in the system's file manager (desktop app only). */
   showInFolder: (filePath: string) => (window as unknown as { autolisting?: DesktopBridge }).autolisting?.showInFolder?.(filePath),
+  /** Ad links opened as autolisting:<link> (desktop app only, e.g. a browser extension's button). */
+  onOpenLinks: (callback: (links: string[]) => void): (() => void) =>
+    (window as unknown as { autolisting?: DesktopBridge }).autolisting?.onOpenLinks?.(callback) ?? (() => undefined),
   canShowInFolder: () => !!(window as unknown as { autolisting?: DesktopBridge }).autolisting?.showInFolder,
 };
 
@@ -196,6 +199,7 @@ export const api = {
 interface DesktopBridge {
   saveDownload?: (apiPath: string, name: string) => Promise<{ path?: string; cancelled?: boolean }>;
   showInFolder?: (filePath: string) => void;
+  onOpenLinks?: (callback: (links: string[]) => void) => () => void;
 }
 
 /** A file the backend sends (an export), or the backend's error. */

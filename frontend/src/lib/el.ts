@@ -17,6 +17,9 @@ export const EL: Record<string, string> = {
   Details: "Λεπτομέρειες",
 
   // manual upload
+  "The link is added when the current run finishes.": "Ο σύνδεσμος θα προστεθεί όταν τελειώσει η τρέχουσα εκτέλεση.",
+  "Connect the CRM first. The link is waiting in Add by link.":
+    "Συνδέστε πρώτα το CRM. Ο σύνδεσμος περιμένει στην Προσθήκη με σύνδεσμο.",
   "Paste links to xe.gr or spitogatos.gr ads. Each ad is read and added to your CRM straight away, without a review step. A property the CRM already has is updated instead of added twice.":
     "Επικολλήστε συνδέσμους αγγελιών του xe.gr ή του spitogatos.gr. Κάθε αγγελία διαβάζεται και καταχωρείται απευθείας στο CRM, χωρίς έλεγχο από εσάς. Ένα ακίνητο που υπάρχει ήδη στο CRM ενημερώνεται αντί να καταχωρηθεί δεύτερη φορά.",
   "Ad links": "Σύνδεσμοι αγγελιών",

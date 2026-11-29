@@ -83,6 +83,8 @@ export default function App() {
   const [manualText, setManualText] = useState("");
   // The search to go back to when leaving the manual upload form.
   const [returnJobId, setReturnJobId] = useState<string | null>(null);
+  // Ad links opened as autolisting:<link> (browser extension), waiting to be added (one run at a time).
+  const [openedLinks, setOpenedLinks] = useState<string[]>([]);
 
   const onWarning = useCallback(
     (w: AppErrorInfo) => {
@@ -200,6 +202,51 @@ export default function App() {
   const needsSetup = settings && (!settings.crm_username || !settings.crm_password_set);
   const state = job.state;
   const busy = state === "running" || state === "submitting";
+
+  useEffect(
+    () =>
+      api.onOpenLinks((links) => {
+        setOpenedLinks((waiting) => [...waiting, ...links.filter((l) => !waiting.includes(l))]);
+      }),
+    [],
+  );
+
+  // Links that arrive while a run is going on wait for it; then they are added like pasted links.
+  const waitingForRun = openedLinks.length > 0 && (busy || starting);
+  useEffect(() => {
+    if (!openedLinks.length) return;
+    if (waitingForRun) {
+      warnToast(t("The link is added when the current run finishes."));
+      return;
+    }
+    if (!settings) return;
+    if (needsSetup) {
+      // Kept in the "Add by link" box for after the CRM is connected.
+      setManualText((text) => [text.trim(), ...openedLinks].filter(Boolean).join("\n"));
+      setOpenedLinks([]);
+      setMode("manual");
+      warnToast(t("Connect the CRM first. The link is waiting in Add by link."));
+      return;
+    }
+    const links = openedLinks;
+    setOpenedLinks([]);
+    setBulkOpen(false);
+    if (mode !== "manual") openManual();
+    void (async () => {
+      setStarting(true);
+      try {
+        const snap = await api.startManual(links.join("\n"), false);
+        setJobId(snap.id);
+      } catch (err) {
+        // Not lost: they stay in the "Add by link" box.
+        setManualText((text) => [text.trim(), ...links].filter(Boolean).join("\n"));
+        showError(err);
+      } finally {
+        setStarting(false);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openedLinks, waitingForRun, settings, needsSetup]);
   const hasListings = job.listings.length > 0;
   const tab: Tab = bulkOpen ? "bulk" : mode;
 

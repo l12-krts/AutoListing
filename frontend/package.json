@@ -22,6 +22,14 @@
   "build": {
     "appId": "gr.reactestate.autolisting",
     "productName": "AutoListing",
+    "protocols": [
+      {
+        "name": "AutoListing link",
+        "schemes": [
+          "autolisting"
+        ]
+      }
+    ],
     "files": [
       "dist/**",
       "electron/**",
