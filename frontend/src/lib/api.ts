@@ -19,7 +19,9 @@ import type {
   NameModelStatus,
   NameTryResult,
   OpenedRequest,
+  ParsedRequests,
   PreparedRequest,
+  RequestDraft,
   RequestMatch,
   RequestMeta,
   SavedRequest,
@@ -199,10 +201,14 @@ export const api = {
     (window as unknown as { autolisting?: DesktopBridge }).autolisting?.onOpenLinks?.(callback) ?? (() => undefined),
   // AutoRequest: a buyer's request from text / an autorequest: link → a CRM request and its matches.
   requestMeta: () => request<RequestMeta>("/api/autorequest/meta"),
-  parseRequest: (text: string) =>
-    request<PreparedRequest>("/api/autorequest/parse", { method: "POST", body: JSON.stringify({ text }) }),
+  /** Every request in a pasted text (rules only). */
+  parseRequests: (text: string) =>
+    request<ParsedRequests>("/api/autorequest/parse", { method: "POST", body: JSON.stringify({ text }) }),
   requestFromLink: (link: OpenedRequest) =>
-    request<PreparedRequest>("/api/autorequest/link", { method: "POST", body: JSON.stringify(link) }),
+    request<ParsedRequests>("/api/autorequest/link", { method: "POST", body: JSON.stringify(link) }),
+  /** One request: the CRM's places, the buyer's contact, the name model's reading, saved before or not. */
+  prepareRequest: (body: { draft: RequestDraft; agent?: string | null; unknown_params?: string[] }) =>
+    request<PreparedRequest>("/api/autorequest/prepare", { method: "POST", body: JSON.stringify(body) }),
   saveRequest: (body: SaveRequestBody) =>
     request<SavedRequest>("/api/autorequest/save", { method: "POST", body: JSON.stringify(body) }),
   requestMatches: (id: number) => request<RequestMatch[]>(`/api/autorequest/matches/${id}`),

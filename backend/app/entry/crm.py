@@ -304,6 +304,12 @@ class CRMClient:
         self.ensure_login()
         return self.call("AdminSvc::GetMatchReqs", http="GET", params={"id": str(request_id)}) or []
 
+    def transfer_requests(self, request_ids: list[int], agent_id: int) -> None:
+        """Move requests to another agent (the request list's "Μεταφορά", ``transferRequestOwnership``). AutoRequest
+        uses it only on a request it has just created."""
+        self.ensure_login()
+        self.call("AdminSvc::transferRequestOwnership", {"Requests": [int(i) for i in request_ids], "ToUserID": int(agent_id)})
+
     def remove_request(self, request_id: int) -> None:
         """Delete a request. Only call this for requests recorded in our own ledger."""
         self.ensure_login()

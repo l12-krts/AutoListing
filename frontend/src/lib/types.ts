@@ -443,8 +443,12 @@ export interface RequestDraft {
   storage: boolean | null;
   furnished: boolean | null;
   pets: boolean | null;
+  autonomous_heating: boolean | null;
   message: string | null;
   summary_line: string | null;
+  contact_hours: string | null;
+  /** The office's "ΖΗΤΗΣΗ <id>" mark: already in the CRM as this request. */
+  existing_request_id: number | null;
   notes: string;
   from_model: string[];
   guessed: string[];
@@ -487,12 +491,13 @@ export interface PreparedRequest {
   locations: RequestLocation[];
   unmatched: string[];
   contact: RequestContact;
-  duplicate: { request_id: number; url: string; created_at: string } | null;
+  /** Saved before: by AutoRequest, or the office's "ΖΗΤΗΣΗ <id>" mark (noted). */
+  duplicate: { request_id: number; url: string; created_at: string | null; noted: boolean } | null;
   agent_id: number | null;
   agent_unknown: string | null;
   unknown_params: string[];
   warnings: Text[];
-  /** A link may save it straight away: agent, area and size are there, not saved before. */
+  /** A link may save it straight away: an area and the size are there, not saved before. */
   ready: boolean;
 }
 
@@ -521,12 +526,22 @@ export interface SavedRequest {
   matches?: RequestMatch[];
   duplicate?: boolean;
   dry_run?: boolean;
+  /** Who got it: chosen, ΓΡΑΜΜΑΤΕΑΣ (no matches), or the agent of most matching listings. */
+  agent?: { id: number; name: string | null; reason: "chosen" | "secretary" | "matches"; matches: number };
+}
+
+/** The requests read from a paste or a link (rules only; each is prepared on its own). */
+export interface ParsedRequests {
+  drafts: RequestDraft[];
+  agent?: string | null;
+  unknown_params?: string[];
 }
 
 export interface SaveRequestBody {
   draft: RequestDraft;
   locations: RequestLocation[];
-  agent_id: number;
+  /** null: automatic (ΓΡΑΜΜΑΤΕΑΣ, then the agent of most matching listings). */
+  agent_id: number | null;
   status_id: number;
   contact_id: number | null;
   last_name: string | null;
@@ -536,6 +551,7 @@ export interface SaveRequestBody {
 
 export interface RequestMeta {
   agents: { id: number; name: string }[];
+  secretary_id: number | null;
   statuses: { id: number; name: string }[];
   property_types: Record<string, { label: string; category: Category }>;
   dry_run: boolean;

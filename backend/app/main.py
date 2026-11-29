@@ -423,11 +423,18 @@ class RequestLinkBody(BaseModel):
     params: dict[str, list[str] | str]
 
 
-def _prepared_reply(crm: CRMClient, prepared: autorequest.Prepared) -> dict:
-    """The prepared request, and whether a link may save it straight away (an agent, an area, nothing missing)."""
+class PrepareBody(BaseModel):
+    draft: request_text.RequestDraft
+    agent: Optional[str] = None  # a link's agent= (name or CRM user id)
+    unknown_params: list[str] = []
+
+
+def _prepared_reply(prepared: autorequest.Prepared) -> dict:
+    """The prepared request, and whether a link may save it straight away (an area, the size an active home request
+    needs, not saved before; the agent is chosen automatically unless the link names one)."""
     reply = prepared.model_dump()
     reply["ready"] = False
-    if prepared.agent_id and not prepared.duplicate:
+    if not prepared.duplicate and not prepared.agent_unknown:
         try:
             autorequest._check(autorequest.SaveRequest(draft=prepared.draft, locations=prepared.locations,
                                                        agent_id=prepared.agent_id))
@@ -448,32 +455,36 @@ def autorequest_meta():
 
 @app.post("/api/autorequest/parse")
 def autorequest_parse(body: RequestTextBody):
-    if not body.text.strip():
+    """Every request in a pasted text, read by the rules (quick; ``/prepare`` does the CRM and the name model)."""
+    drafts = request_text.parse_requests(body.text)
+    if not drafts:
         raise AppError("INVALID", L("Nothing to read", "Δεν υπάρχει κείμενο"),
                        L("Paste the request text first.", "Επικολλήστε πρώτα το κείμενο της ζήτησης."))
-    crm = _bulk_crm()
-    try:
-        return _prepared_reply(crm, autorequest.prepare(crm, ledger, request_text.parse_text(body.text)))
-    finally:
-        crm.close()
+    return {"drafts": [d.model_dump() for d in drafts]}
 
 
 @app.post("/api/autorequest/link")
 def autorequest_link(body: RequestLinkBody):
-    """An ``autorequest:details?…`` / ``autorequest:freeform?text=…`` link (see docs/AUTOREQUEST_LINKS.md)."""
+    """An ``autorequest:details?…`` / ``autorequest:freeform?text=…`` link (see docs/AUTOREQUEST_LINKS.md): its
+    requests, the agent it names and the fields it has that AutoRequest does not know."""
     params = {k.lower(): v for k, v in body.params.items()}
     agent = params.pop("agent", None)
     agent = (agent[0] if isinstance(agent, list) and agent else agent) or None
+    if body.kind == "freeform":
+        text = params.get("text")
+        text = "\n".join(text) if isinstance(text, list) else (text or "")
+        return {"drafts": [d.model_dump() for d in request_text.parse_requests(text)], "agent": agent, "unknown_params": []}
+    draft, unknown, _ = request_text.from_params(params)
+    return {"drafts": [draft.model_dump()], "agent": agent, "unknown_params": unknown}
+
+
+@app.post("/api/autorequest/prepare")
+def autorequest_prepare(body: PrepareBody):
+    """One request: the name model's reading, its places in the CRM, the buyer's contact, saved before or not."""
     crm = _bulk_crm()
     try:
-        if body.kind == "freeform":
-            text = params.get("text")
-            text = "\n".join(text) if isinstance(text, list) else (text or "")
-            prepared = autorequest.prepare(crm, ledger, request_text.parse_text(text), agent=agent)
-        else:
-            draft, unknown, _ = request_text.from_params(params)
-            prepared = autorequest.prepare(crm, ledger, draft, agent=agent, unknown_params=unknown)
-        return _prepared_reply(crm, prepared)
+        return _prepared_reply(autorequest.prepare(crm, ledger, body.draft, agent=body.agent,
+                                                   unknown_params=body.unknown_params))
     finally:
         crm.close()
 

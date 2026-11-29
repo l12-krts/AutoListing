@@ -1,5 +1,5 @@
-import { Badge, Button, HoldButton, Segment, SegmentedControl } from "krts.ui";
-import { ArrowLeft, ExternalLink, Plus, ScanText, Sparkles } from "lucide-react";
+import { Badge, Button, HoldButton, Segment, SegmentedControl, Spinner } from "krts.ui";
+import { ArrowLeft, ArrowRight, ExternalLink, Plus, ScanText, SkipForward, Sparkles, UserRound } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { formatDate, formatPrice, formatSize, openExternal } from "../lib/format";
@@ -13,6 +13,7 @@ import type {
   RequestLocation,
   RequestMatch,
   RequestMeta,
+  SavedRequest,
   SaveRequestBody,
   Text,
 } from "../lib/types";
@@ -25,8 +26,9 @@ const euro: Intl.NumberFormatOptions = { style: "currency", currency: "EUR", max
 const sqm: Intl.NumberFormatOptions = { style: "unit", unit: "meter", maximumFractionDigits: 0 };
 const ACTIVE = 1; // "Ενεργή (Διαθέσιμη)"
 const CATEGORIES: Category[] = ["residential", "commercial", "land"];
-const EXTRAS = ["parking", "elevator", "storage", "furnished", "pets"] as const;
+const EXTRAS = ["parking", "elevator", "storage", "furnished", "autonomous_heating", "pets"] as const;
 type Extra = (typeof EXTRAS)[number];
+const AUTO = "auto"; // the agent: ΓΡΑΜΜΑΤΕΑΣ, then the agent of most matching listings
 
 const toArea = (l: RequestLocation): Area => ({ ...l, city: null, path: l.path ?? undefined });
 const toLocation = (a: Area): RequestLocation => ({
@@ -46,9 +48,20 @@ interface Saved {
   url: string;
   matches: RequestMatch[];
   warnings: Text[];
-  /** Created now by AutoRequest (can be deleted here); false: the same site request saved earlier. */
+  /** Created now by AutoRequest (can be deleted here); false: the same request saved earlier. */
   ours: boolean;
   contactCreated?: boolean;
+  agent?: SavedRequest["agent"];
+}
+
+/** The requests read from one paste or link, gone through one at a time. */
+interface Queue {
+  drafts: RequestDraft[];
+  index: number;
+  agent: string | null;
+  unknown: string[];
+  /** From an autorequest: link: a request with nothing missing is saved straight away. */
+  fromLink: boolean;
 }
 
 interface Props {
@@ -57,26 +70,30 @@ interface Props {
   onTaken: () => void;
 }
 
-/** AutoRequest: a buyer's request (Spitogatos e-mail, call notes, an autorequest: link) → a CRM request + its matches. */
+/** AutoRequest: buyers' requests (Spitogatos e-mails or requests list, call notes, autorequest: links) → CRM requests
+ * + their matches, one at a time. */
 export function AutoRequest({ opened, onTaken }: Props) {
   const { showError } = useApp();
   const { t, tn, tx } = useT();
   const [meta, setMeta] = useState<RequestMeta | null>(null);
-  const [step, setStep] = useState<"input" | "form" | "saved">("input");
+  const [step, setStep] = useState<"input" | "loading" | "form" | "saved">("input");
   const [text, setText] = useState("");
   const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [queue, setQueue] = useState<Queue | null>(null);
   const [prepared, setPrepared] = useState<PreparedRequest | null>(null);
   const [draft, setDraft] = useState<RequestDraft | null>(null);
   const [areas, setAreas] = useState<Area[]>([]);
   const [lastName, setLastName] = useState("");
   const [firstName, setFirstName] = useState("");
   const [gender, setGender] = useState<"male" | "female" | null>(null);
-  const [agentId, setAgentId] = useState<string | null>(null);
+  const [agentId, setAgentId] = useState<string>(AUTO);
   const [statusId, setStatusId] = useState(String(ACTIVE));
   const [saved, setSaved] = useState<Saved | null>(null);
   const [dryRun, setDryRun] = useState(false);
   const toldWaiting = useRef(0);
+  // Prepared requests of the current queue by position: the next one is read while the user checks this one.
+  const ahead = useRef(new Map<number, Promise<PreparedRequest>>());
 
   useEffect(() => {
     api
@@ -92,23 +109,12 @@ export function AutoRequest({ opened, onTaken }: Props) {
     setLastName(p.contact.last_name ?? "");
     setFirstName(p.contact.first_name ?? "");
     setGender(p.contact.gender);
-    setAgentId(p.agent_id ? String(p.agent_id) : null);
+    setAgentId(p.agent_id ? String(p.agent_id) : AUTO);
     setStatusId(String(ACTIVE));
     setSaved(null);
     setDryRun(false);
     setStep("form");
   };
-
-  const body = (p: PreparedRequest, d: RequestDraft, agent: string | null, status: string): SaveRequestBody => ({
-    draft: d,
-    locations: (p === prepared ? areas.map(toLocation) : p.locations),
-    agent_id: Number(agent),
-    status_id: Number(status),
-    contact_id: p.contact.existing_id,
-    last_name: p === prepared ? lastName : p.contact.last_name,
-    first_name: p === prepared ? firstName : p.contact.first_name,
-    gender: p === prepared ? gender : p.contact.gender,
-  });
 
   const save = async (b: SaveRequestBody) => {
     setSaving(true);
@@ -125,6 +131,7 @@ export function AutoRequest({ opened, onTaken }: Props) {
         warnings: res.warnings ?? [],
         ours: !res.duplicate,
         contactCreated: res.contact_created,
+        agent: res.agent,
       });
       setStep("saved");
     } catch (err) {
@@ -134,54 +141,90 @@ export function AutoRequest({ opened, onTaken }: Props) {
     }
   };
 
-  const read = async () => {
+  const prepared_ = (q: Queue, index: number) => {
+    let pending = ahead.current.get(index);
+    if (!pending) {
+      pending = api.prepareRequest({ draft: q.drafts[index], agent: q.agent, unknown_params: q.unknown });
+      ahead.current.set(index, pending);
+      pending.catch(() => ahead.current.delete(index));
+    }
+    return pending;
+  };
+
+  // One request of the queue: the CRM's places, the contact, the name model; from a link it may be saved at once.
+  const prepareAt = async (q: Queue, index: number) => {
+    setQueue({ ...q, index });
     setReading(true);
+    setStep("loading");
     try {
-      load(await api.parseRequest(text));
+      const p = await prepared_(q, index);
+      load(p);
+      if (index + 1 < q.drafts.length) void prepared_(q, index + 1).catch(() => undefined);
+      if (q.fromLink && p.ready) {
+        await save({
+          draft: p.draft,
+          locations: p.locations,
+          agent_id: p.agent_id,
+          status_id: ACTIVE,
+          contact_id: p.contact.existing_id,
+          last_name: p.contact.last_name,
+          first_name: p.contact.first_name,
+          gender: p.contact.gender,
+        });
+      } else if (q.fromLink) {
+        warnToast(p.duplicate ? t("This request was saved before.") : t("Check the request and save it."));
+      }
     } catch (err) {
       showError(err);
+      setStep("input");
     } finally {
       setReading(false);
     }
   };
 
-  // An autorequest: link: read it; with an agent and nothing missing it is saved straight away, else the form waits.
+  const start = (q: Omit<Queue, "index">) => {
+    if (!q.drafts.length) return;
+    ahead.current = new Map();
+    void prepareAt({ ...q, index: 0 }, 0);
+  };
+
+  const read = async () => {
+    setReading(true);
+    try {
+      const { drafts } = await api.parseRequests(text);
+      start({ drafts, agent: null, unknown: [], fromLink: false });
+    } catch (err) {
+      showError(err);
+      setReading(false);
+    }
+  };
+
+  const hasNext = !!queue && queue.index + 1 < queue.drafts.length;
+  const next = () => {
+    if (queue && hasNext) void prepareAt(queue, queue.index + 1);
+    else restart();
+  };
+
+  // An autorequest: link waits while a request is open or more of a paste are still to go through.
+  const busyWithQueue = step === "form" || step === "loading" || (step === "saved" && hasNext);
   const takeLink = useCallback(
     async (link: OpenedRequest) => {
       setReading(true);
       try {
-        const p = await api.requestFromLink(link);
-        load(p);
-        if (p.ready && p.agent_id) {
-          await save({
-            draft: p.draft,
-            locations: p.locations,
-            agent_id: p.agent_id,
-            status_id: ACTIVE,
-            contact_id: p.contact.existing_id,
-            last_name: p.contact.last_name,
-            first_name: p.contact.first_name,
-            gender: p.contact.gender,
-          });
-        } else if (p.duplicate) {
-          warnToast(t("This request was saved before."));
-        } else {
-          warnToast(t("Check the request and choose an agent to save it."));
-        }
+        const res = await api.requestFromLink(link);
+        start({ drafts: res.drafts, agent: res.agent ?? null, unknown: res.unknown_params ?? [], fromLink: true });
       } catch (err) {
         showError(err);
-      } finally {
         setReading(false);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [showError, t],
+    [showError],
   );
 
   useEffect(() => {
     if (!opened.length || reading || saving) return;
-    if (step === "form") {
-      // Not over a request being edited: it waits until that one is saved or left.
+    if (busyWithQueue) {
       if (toldWaiting.current !== opened.length) warnToast(t("A request link is waiting. Save or leave this request first."));
       toldWaiting.current = opened.length;
       return;
@@ -190,7 +233,7 @@ export function AutoRequest({ opened, onTaken }: Props) {
     const [first] = opened;
     onTaken();
     void takeLink(first);
-  }, [opened, reading, saving, step, onTaken, takeLink, t]);
+  }, [opened, reading, saving, busyWithQueue, onTaken, takeLink, t]);
 
   const showDuplicate = async () => {
     if (!prepared?.duplicate) return;
@@ -208,41 +251,66 @@ export function AutoRequest({ opened, onTaken }: Props) {
     try {
       const res = await api.deleteRequest(saved.requestId);
       warnToast(res.contact_deleted ? t("The request and its new contact were deleted.") : t("The request was deleted."));
-      restart();
+      next();
     } catch (err) {
       showError(err);
     }
   };
 
   const restart = () => {
+    ahead.current = new Map();
     setStep("input");
     setText("");
+    setQueue(null);
     setPrepared(null);
     setDraft(null);
     setSaved(null);
     setDryRun(false);
   };
 
-  if (step === "saved" && saved) return <SavedView saved={saved} onNew={restart} onDelete={remove} />;
+  const position = queue && queue.drafts.length > 1 ? t("{n} of {total}", { n: queue.index + 1, total: queue.drafts.length }) : null;
+
+  if (step === "loading")
+    return (
+      <Panel className="mx-auto w-full max-w-4xl" title={t("Reading the request…")} subtitle={position ?? undefined}>
+        <div className="flex items-center gap-3 text-sm text-fg-muted">
+          <Spinner size={16} />
+          {meta?.model_ready ? t("Areas and contact from the CRM; the name model reads the message.") : t("Areas and contact from the CRM.")}
+        </div>
+      </Panel>
+    );
+
+  if (step === "saved" && saved)
+    return (
+      <SavedView
+        saved={saved}
+        position={position}
+        onNext={hasNext ? next : null}
+        onNew={restart}
+        onDelete={remove}
+      />
+    );
 
   if (step === "form" && prepared && draft) {
     const set = (changes: Partial<RequestDraft>) => setDraft((d) => (d ? { ...d, ...changes } : d));
     const types = meta?.property_types ?? {};
     const category: Category = types[draft.property_types[0]]?.category ?? "residential";
     const needsSize = category === "residential" && Number(statusId) === ACTIVE && !draft.size_min;
-    const canSave = !!agentId && areas.length > 0 && !needsSize && !saving && !prepared.duplicate;
+    const canSave = areas.length > 0 && !needsSize && !saving && !reading && !prepared.duplicate;
     const existing = prepared.contact.existing_id;
     const extraLabels: Record<Extra, string> = {
       parking: t("Parking"),
       elevator: t("Elevator"),
       storage: t("Storage room"),
       furnished: t("Furnished"),
+      autonomous_heating: t("Autonomous heating"),
       pets: t("Pets allowed"),
     };
     const sourceLine = [
       draft.source === "spitogatos" ? "Spitogatos" : draft.source === "link" ? t("Link") : t("Notes"),
       draft.source_code ? `${t("code")} ${draft.source_code}` : null,
       draft.submitted ? formatDate(draft.submitted) : null,
+      position,
     ]
       .filter(Boolean)
       .join(" · ");
@@ -262,18 +330,35 @@ export function AutoRequest({ opened, onTaken }: Props) {
         }
         footer={
           <div className="flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <Button size="sm" variant="ghost" onPress={restart} startContent={<ArrowLeft className="size-4" />}>
-              {t("Back")}
-            </Button>
+            <div className="flex items-center gap-1">
+              <Button size="sm" variant="ghost" onPress={restart} startContent={<ArrowLeft className="size-4" />}>
+                {t("Back")}
+              </Button>
+              {hasNext ? (
+                <Button size="sm" variant="ghost" onPress={next} isDisabled={reading || saving} endContent={<SkipForward className="size-4" />}>
+                  {t("Skip")}
+                </Button>
+              ) : null}
+            </div>
             <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
               {needsSize ? <span className="text-[13px] text-fg-muted">{t("An active home request needs the smallest size.")}</span> : null}
-              {!agentId ? <span className="text-[13px] text-fg-muted">{t("Choose an agent.")}</span> : null}
               <Button
                 size="sm"
                 variant="primary"
                 isDisabled={!canSave}
-                isPending={saving}
-                onPress={() => save(body(prepared, draft, agentId, statusId))}
+                isPending={saving || reading}
+                onPress={() =>
+                  save({
+                    draft,
+                    locations: areas.map(toLocation),
+                    agent_id: agentId === AUTO ? null : Number(agentId),
+                    status_id: Number(statusId),
+                    contact_id: prepared.contact.existing_id,
+                    last_name: lastName,
+                    first_name: firstName,
+                    gender,
+                  })
+                }
               >
                 {t("Save request")}
               </Button>
@@ -285,7 +370,7 @@ export function AutoRequest({ opened, onTaken }: Props) {
         {prepared.duplicate ? (
           <Callout
             tone="warning"
-            title={t("This request was saved before.")}
+            title={prepared.duplicate.noted ? t("The office already has this request in the CRM.") : t("This request was saved before.")}
             action={
               <Button size="xs" variant="secondary" onPress={showDuplicate}>
                 {t("Show it")}
@@ -467,9 +552,12 @@ export function AutoRequest({ opened, onTaken }: Props) {
           <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
             <Choice
               label={t("Agent")}
-              placeholder={t("Choose…")}
+              info={t("Automatic: saved for ΓΡΑΜΜΑΤΕΑΣ, then moved to the agent who has the most of its matching listings.")}
               value={agentId}
-              options={(meta?.agents ?? []).map((a) => ({ id: String(a.id), label: a.name }))}
+              options={[
+                { id: AUTO, label: t("Automatic") },
+                ...(meta?.agents ?? []).map((a) => ({ id: String(a.id), label: a.name })),
+              ]}
               onChange={setAgentId}
             />
             <Choice
@@ -517,21 +605,40 @@ export function AutoRequest({ opened, onTaken }: Props) {
   );
 }
 
-function SavedView({ saved, onNew, onDelete }: { saved: Saved; onNew: () => void; onDelete: () => void }) {
+function SavedView({
+  saved,
+  position,
+  onNext,
+  onNew,
+  onDelete,
+}: {
+  saved: Saved;
+  position: string | null;
+  onNext: (() => void) | null;
+  onNew: () => void;
+  onDelete: () => void;
+}) {
   const { t, tn, tx } = useT();
+  const agent = saved.agent;
   return (
     <Panel
       className="mx-auto w-full max-w-4xl"
       title={saved.ours ? t("Request saved") : t("Saved before")}
-      subtitle={`${t("Request")} ${saved.requestId}`}
+      subtitle={[`${t("Request")} ${saved.requestId}`, position].filter(Boolean).join(" · ")}
       actions={
         <>
           <Button size="sm" variant="secondary" onPress={() => openExternal(saved.url)} startContent={<ExternalLink className="size-4" />}>
             {t("Open in CRM")}
           </Button>
-          <Button size="sm" variant="primary" onPress={onNew} startContent={<Plus className="size-4" />}>
-            {t("New request")}
-          </Button>
+          {onNext ? (
+            <Button size="sm" variant="primary" onPress={onNext} endContent={<ArrowRight className="size-4" />}>
+              {t("Next request")}
+            </Button>
+          ) : (
+            <Button size="sm" variant="primary" onPress={onNew} startContent={<Plus className="size-4" />}>
+              {t("New request")}
+            </Button>
+          )}
         </>
       }
       footer={
@@ -550,6 +657,19 @@ function SavedView({ saved, onNew, onDelete }: { saved: Saved; onNew: () => void
       {saved.warnings.map((w, i) => (
         <Callout key={i} tone="warning" title={tx(w)} />
       ))}
+      {agent?.name ? (
+        <div className="flex items-center gap-2 text-sm">
+          <UserRound className="size-4 shrink-0 text-fg-subtle" aria-hidden />
+          <span className="font-medium">{agent.name}</span>
+          <span className="text-fg-muted">
+            {agent.reason === "matches"
+              ? tn(agent.matches, "has {n} of the matching listings", "has {n} of the matching listings")
+              : agent.reason === "secretary"
+                ? t("no matching listings yet")
+                : t("chosen")}
+          </span>
+        </div>
+      ) : null}
       <div className="flex flex-col gap-3">
         <SectionTitle info={t("The CRM's own matching for this request (Ακίνητα που ταιριάζουν), newest first.")}>
           {tn(saved.matches.length, "{n} matching listing", "{n} matching listings")}

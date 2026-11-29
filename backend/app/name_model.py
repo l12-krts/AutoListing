@@ -9,7 +9,6 @@ fall back to ``names.rule_based``.
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 import os
 import threading
@@ -188,12 +187,9 @@ class NameModel:
         """Ask the model (raises if it is missing or fails)."""
         return names.parse_answer(self.complete(names.messages(first, last), names.grammar(first, last), 96))
 
-    def read_json(self, messages: list[dict], grammar: str, max_tokens: int = 320) -> dict:
-        """The model's answer as JSON, written under a GBNF grammar (AutoRequest reads a buyer's message with it)."""
-        return json.loads(self.complete(messages, grammar, max_tokens))
-
     def complete(self, messages: list[dict], grammar: str, max_tokens: int) -> str:
-        """One chat completion under a GBNF grammar (raises if the model is missing or fails)."""
+        """One chat completion under a GBNF grammar (raises if the model is missing or fails). AutoRequest reads a
+        buyer's message with it (``request_text.model_grammar``)."""
         from llama_cpp import LlamaGrammar
 
         with self._run_lock:
@@ -219,6 +215,8 @@ class NameModel:
         if self.is_ready():
             try:
                 result = self.ask(first, last)
+                if not result.foreign:
+                    result.first = names.listed_spelling(result.first, first)
                 if result.first and result.first.split()[0] not in names.GENDER and not result.foreign:
                     # a first name the list does not know: how Greek names end beats the model's guess
                     result.gender = names.guess_gender(result.first, result.last) or result.gender

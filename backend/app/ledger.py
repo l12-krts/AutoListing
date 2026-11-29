@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     source TEXT NOT NULL,            -- 'spitogatos' | 'notes' | 'link'
     source_code TEXT,                -- the site's request code
+    dedupe_key TEXT,                 -- the same site request (RequestDraft.dedupe_key)
     summary TEXT,
     crm_request_id INTEGER,
     crm_customer_id INTEGER,
@@ -66,7 +67,6 @@ CREATE TABLE IF NOT EXISTS requests (
     created_at TEXT NOT NULL,
     deleted_at TEXT
 );
-CREATE INDEX IF NOT EXISTS idx_requests_code ON requests(source, source_code);
 """
 
 
@@ -84,6 +84,11 @@ class Ledger:
             columns = {row["name"] for row in db.execute("PRAGMA table_info(submissions)")}
             if "action" not in columns:  # ledgers from before updates existed
                 db.execute("ALTER TABLE submissions ADD COLUMN action TEXT NOT NULL DEFAULT 'created'")
+            request_columns = {row["name"] for row in db.execute("PRAGMA table_info(requests)")}
+            if "dedupe_key" not in request_columns:  # ledgers from the first AutoRequest
+                db.execute("ALTER TABLE requests ADD COLUMN dedupe_key TEXT")
+                db.execute("UPDATE requests SET dedupe_key = source || ':' || source_code WHERE source_code IS NOT NULL")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_requests_key ON requests(dedupe_key)")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=10)
@@ -167,23 +172,23 @@ class Ledger:
 
     # -- AutoRequest ---------------------------------------------------------------------
     def add_request(self, *, source: str, source_code: Optional[str], summary: str, crm_request_id: int,
-                    crm_customer_id: Optional[int], customer_created: bool) -> int:
+                    crm_customer_id: Optional[int], customer_created: bool, dedupe_key: Optional[str] = None) -> int:
         with self._lock, self._connect() as db:
             cur = db.execute(
-                "INSERT INTO requests (source, source_code, summary, crm_request_id, crm_customer_id, customer_created,"
-                " created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (source, source_code, summary, crm_request_id, crm_customer_id, int(customer_created), _now()),
+                "INSERT INTO requests (source, source_code, dedupe_key, summary, crm_request_id, crm_customer_id,"
+                " customer_created, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (source, source_code, dedupe_key, summary, crm_request_id, crm_customer_id, int(customer_created), _now()),
             )
             return int(cur.lastrowid)
 
-    def find_request(self, source: str, source_code: Optional[str]) -> Optional[dict]:
-        """The live request already saved for this site request code."""
-        if not source_code:
+    def find_request(self, dedupe_key: Optional[str]) -> Optional[dict]:
+        """The live request already saved for this site request (``RequestDraft.dedupe_key``)."""
+        if not dedupe_key:
             return None
         with self._lock, self._connect() as db:
             row = db.execute(
-                "SELECT * FROM requests WHERE source = ? AND source_code = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1",
-                (source, source_code),
+                "SELECT * FROM requests WHERE dedupe_key = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1",
+                (dedupe_key,),
             ).fetchone()
             return dict(row) if row else None
 
