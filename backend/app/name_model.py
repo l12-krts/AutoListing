@@ -9,6 +9,7 @@ fall back to ``names.rule_based``.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import threading
@@ -166,7 +167,7 @@ class NameModel:
             from llama_cpp import Llama
 
             threads = max(1, min(8, (os.cpu_count() or 2) // 2))
-            self._llm = Llama(model_path=str(MODEL_PATH), n_ctx=1024, n_threads=threads, verbose=False)
+            self._llm = Llama(model_path=str(MODEL_PATH), n_ctx=2048, n_threads=threads, verbose=False)
             log.info("Name model loaded (%d threads)", threads)
         return self._llm
 
@@ -185,6 +186,14 @@ class NameModel:
 
     def ask(self, first: list[str], last: list[str]) -> names.OwnerName:
         """Ask the model (raises if it is missing or fails)."""
+        return names.parse_answer(self.complete(names.messages(first, last), names.grammar(first, last), 96))
+
+    def read_json(self, messages: list[dict], grammar: str, max_tokens: int = 320) -> dict:
+        """The model's answer as JSON, written under a GBNF grammar (AutoRequest reads a buyer's message with it)."""
+        return json.loads(self.complete(messages, grammar, max_tokens))
+
+    def complete(self, messages: list[dict], grammar: str, max_tokens: int) -> str:
+        """One chat completion under a GBNF grammar (raises if the model is missing or fails)."""
         from llama_cpp import LlamaGrammar
 
         with self._run_lock:
@@ -193,10 +202,9 @@ class NameModel:
                     self._unload_timer.cancel()
                 llm = self._load()
             try:
-                grammar = LlamaGrammar.from_string(names.grammar(first, last), verbose=False)
-                res = llm.create_chat_completion(names.messages(first, last), temperature=0, max_tokens=96,
-                                                 grammar=grammar)
-                return names.parse_answer(res["choices"][0]["message"]["content"])
+                compiled = LlamaGrammar.from_string(grammar, verbose=False)
+                res = llm.create_chat_completion(messages, temperature=0, max_tokens=max_tokens, grammar=compiled)
+                return res["choices"][0]["message"]["content"]
             finally:
                 with self._lock:
                     self._unload_timer = threading.Timer(IDLE_UNLOAD_SECONDS, self._idle_unload)

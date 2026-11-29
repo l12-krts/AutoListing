@@ -128,9 +128,10 @@ async function createWindow() {
     },
   });
   mainWindow.once("ready-to-show", () => mainWindow.show());
-  // A reload starts a new page: it asks for the waiting links again (links-ready).
+  // A reload starts a new page: it asks for the waiting links again (links-ready / requests-ready).
   mainWindow.webContents.on("did-start-loading", () => {
     linksReady = false;
+    requestsReady = false;
   });
   // Links open in the user's normal browser, never inside the app.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -240,6 +241,44 @@ function adLinkFrom(raw) {
   return url.toString();
 }
 
+// --- autorequest:details?<fields> / autorequest:freeform?text=<text> (a buyer's request, AutoRequest) -------
+// Handed to the window as {kind, params}; the backend reads them (POST /api/autorequest/link,
+// docs/AUTOREQUEST_LINKS.md). Nothing is opened or fetched from them here.
+const REQUEST_SCHEME = "autorequest";
+const REQUEST_KINDS = ["details", "freeform"];
+const MAX_REQUEST_LINK = 32000; // characters: a long pasted e-mail fits, a runaway link does not
+const pendingRequests = [];
+let requestsReady = false;
+
+/** "autorequest:details?name=…&phone=…", "autorequest://details/?…", "autorequest:freeform?text=…" →
+ * {kind, params: {name: [values]}}, or null. */
+function requestLinkFrom(raw) {
+  if (typeof raw !== "string" || raw.length > MAX_REQUEST_LINK || !raw.toLowerCase().startsWith(`${REQUEST_SCHEME}:`)) return null;
+  const rest = raw.slice(REQUEST_SCHEME.length + 1).trim().replace(/^\/\//, "");
+  const m = rest.match(/^([a-z]+)\/?\??([\s\S]*)$/i);
+  if (!m || !REQUEST_KINDS.includes(m[1].toLowerCase())) return null;
+  const kind = m[1].toLowerCase();
+  const params = {};
+  try {
+    for (const [key, value] of new URLSearchParams(m[2])) (params[key.toLowerCase()] ??= []).push(value);
+  } catch {
+    return null;
+  }
+  if (kind === "freeform" && !(params.text || []).join("").trim()) return null;
+  if (kind === "details" && !Object.keys(params).length) return null;
+  return { kind, params };
+}
+
+function flushRequests() {
+  if (!requestsReady || !mainWindow || mainWindow.isDestroyed() || !pendingRequests.length) return;
+  mainWindow.webContents.send("open-requests", pendingRequests.splice(0));
+}
+
+ipcMain.on("requests-ready", () => {
+  requestsReady = true;
+  flushRequests();
+});
+
 function flushLinks() {
   if (!linksReady || !mainWindow || mainWindow.isDestroyed() || !pendingLinks.length) return;
   mainWindow.webContents.send("open-links", pendingLinks.splice(0));
@@ -247,16 +286,21 @@ function flushLinks() {
 
 function receiveLinks(args) {
   const links = args.map(adLinkFrom).filter(Boolean);
+  const requests = args.map(requestLinkFrom).filter(Boolean);
   const ignored = args.filter((a) => typeof a === "string" && a.toLowerCase().startsWith(`${SCHEME}:`) && !adLinkFrom(a));
   if (ignored.length) console.warn("Ignored autolisting: links that are not xe.gr / spitogatos.gr ads:", ignored);
-  if (!links.length) return;
+  const badRequests = args.filter((a) => typeof a === "string" && a.toLowerCase().startsWith(`${REQUEST_SCHEME}:`) && !requestLinkFrom(a));
+  if (badRequests.length) console.warn("Ignored autorequest: links that are not details?… / freeform?text=…:", badRequests.length);
+  if (!links.length && !requests.length) return;
   pendingLinks.push(...links);
+  pendingRequests.push(...requests);
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
   }
   flushLinks();
+  flushRequests();
 }
 
 ipcMain.on("links-ready", () => {
@@ -264,15 +308,16 @@ ipcMain.on("links-ready", () => {
   flushLinks();
 });
 
-/** Make autolisting: links open this app. The installer registers it too (package.json "protocols"); a copy
- * run from the repo does not, so it never takes the links away from the installed app. */
+/** Make autolisting: / autorequest: links open this app. The installer registers them too (package.json
+ * "protocols"); a copy run from the repo does not, so it never takes the links away from the installed app. */
+const SCHEMES = [SCHEME, REQUEST_SCHEME];
 function registerScheme() {
   if (!app.isPackaged) return;
   try {
     if (process.platform === "linux") registerLinuxScheme();
-    else app.setAsDefaultProtocolClient(SCHEME);
+    else for (const scheme of SCHEMES) app.setAsDefaultProtocolClient(scheme);
   } catch (err) {
-    console.warn("Could not register the autolisting: link handler:", err);
+    console.warn("Could not register the autolisting: / autorequest: link handlers:", err);
   }
 }
 
@@ -280,7 +325,7 @@ function registerScheme() {
 // in the user's applications folder does (pointing at this AppImage, wherever it is now).
 function registerLinuxScheme() {
   const appImage = process.env.APPIMAGE;
-  if (!appImage) return app.setAsDefaultProtocolClient(SCHEME);
+  if (!appImage) return SCHEMES.forEach((scheme) => app.setAsDefaultProtocolClient(scheme));
   const dir = path.join(app.getPath("home"), ".local", "share", "applications");
   const file = path.join(dir, "autolisting-links.desktop");
   const entry = [
@@ -290,13 +335,16 @@ function registerLinuxScheme() {
     `Exec="${appImage.replace(/"/g, '\\"')}" %u`,
     "Terminal=false",
     "NoDisplay=true",
-    `MimeType=x-scheme-handler/${SCHEME};`,
+    `MimeType=${SCHEMES.map((scheme) => `x-scheme-handler/${scheme};`).join("")}`,
     "",
   ].join("\n");
   fs.mkdirSync(dir, { recursive: true });
   if (!fs.existsSync(file) || fs.readFileSync(file, "utf8") !== entry) fs.writeFileSync(file, entry);
   try {
-    execFileSync("xdg-mime", ["default", "autolisting-links.desktop", `x-scheme-handler/${SCHEME}`], { stdio: "ignore", timeout: 10000 });
+    execFileSync("xdg-mime", ["default", "autolisting-links.desktop", ...SCHEMES.map((scheme) => `x-scheme-handler/${scheme}`)], {
+      stdio: "ignore",
+      timeout: 10000,
+    });
   } catch {
     /* xdg-utils missing: the browser asks which program to use */
   }

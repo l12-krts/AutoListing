@@ -3,6 +3,7 @@ import { Code2, KeyRound, Layers, Link2, Moon, Search, Settings as SettingsIcon,
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp } from "./components/AppContext";
+import { AutoRequest } from "./components/AutoRequest";
 import { BulkEditor } from "./components/BulkEditor";
 import { DevPanel } from "./components/DevPanel";
 import { DoneView } from "./components/DoneView";
@@ -17,12 +18,35 @@ import { Panel, warnToast } from "./components/ui";
 import { useJob } from "./hooks/useJob";
 import { api } from "./lib/api";
 import { useT } from "./lib/i18n";
-import type { AppErrorInfo, Listing, SearchCriteria } from "./lib/types";
+import type { AppErrorInfo, Listing, OpenedRequest, SearchCriteria } from "./lib/types";
 
 const JOB_KEY = "autolisting.jobId";
+const APP_MODE_KEY = "autolisting.appMode";
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
 type Tab = "search" | "manual" | "bulk";
+/** The logo switches between AutoListing (listings from ads, light blue) and AutoRequest (buyer requests, orange). */
+type AppMode = "autolisting" | "autorequest";
+
+function useAppMode() {
+  const [appMode, setAppMode] = useState<AppMode>(() => {
+    try {
+      return localStorage.getItem(APP_MODE_KEY) === "autorequest" ? "autorequest" : "autolisting";
+    } catch {
+      return "autolisting";
+    }
+  });
+  useEffect(() => {
+    // index.css gives each mode its accent (krts.ui's primary tokens).
+    document.documentElement.setAttribute("data-app", appMode);
+    try {
+      localStorage.setItem(APP_MODE_KEY, appMode);
+    } catch {
+      /* ignore */
+    }
+  }, [appMode]);
+  return [appMode, setAppMode] as const;
+}
 
 function useTheme() {
   const [dark, setDark] = useState<boolean>(() => {
@@ -63,6 +87,9 @@ export default function App() {
   const { devMode, settings, setSettingsOpen, showError, setDevPanelOpen } = useApp();
   const { t, tx, tn, lang, setLang } = useT();
   const [dark, setDark] = useTheme();
+  const [appMode, setAppMode] = useAppMode();
+  // autorequest: links (buyer requests), read one at a time by the AutoRequest screen.
+  const [openedRequests, setOpenedRequests] = useState<OpenedRequest[]>([]);
   const [jobId, setJobId] = useState<string | null>(() => {
     try {
       return localStorage.getItem(JOB_KEY);
@@ -211,6 +238,20 @@ export default function App() {
     [],
   );
 
+  useEffect(
+    () =>
+      api.onOpenRequests((requests) => {
+        setOpenedRequests((waiting) => [...waiting, ...requests]);
+        setAppMode("autorequest");
+      }),
+    [setAppMode],
+  );
+  useEffect(() => {
+    if (openedRequests.length && needsSetup) warnToast(t("Connect the CRM first. The request is waiting."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openedRequests.length, needsSetup]);
+  const takeRequest = useCallback(() => setOpenedRequests((waiting) => waiting.slice(1)), []);
+
   // Links that arrive while a run is going on wait for it; then they are added like pasted links.
   const waitingForRun = openedLinks.length > 0 && (busy || starting);
   useEffect(() => {
@@ -286,6 +327,9 @@ export default function App() {
         </div>
       </Panel>
     );
+  } else if (appMode === "autorequest") {
+    key = "autorequest";
+    view = <AutoRequest opened={openedRequests} onTaken={takeRequest} />;
   } else if (bulkOpen) {
     key = "bulk";
     view = <BulkEditor />;
@@ -373,21 +417,28 @@ export default function App() {
           <button
             type="button"
             className="flex items-center gap-2.5 rounded-[10px] text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-            onClick={() => {
-              if (!busy) {
-                setBulkOpen(false);
-                newSearch();
-              }
-            }}
+            aria-label={appMode === "autolisting" ? t("Switch to AutoRequest") : t("Switch to AutoListing")}
+            onClick={() => setAppMode(appMode === "autolisting" ? "autorequest" : "autolisting")}
           >
-            <img src="./icon.svg" alt="" className="size-8" />
+            <span className="relative size-8 shrink-0">
+              <img
+                src="./icon.svg"
+                alt=""
+                className={`absolute inset-0 size-8 transition-[opacity,rotate] duration-200 ease-out motion-reduce:transition-none ${appMode === "autolisting" ? "opacity-100" : "rotate-45 opacity-0"}`}
+              />
+              <img
+                src="./icon-request.svg"
+                alt=""
+                className={`absolute inset-0 size-8 transition-[opacity,rotate] duration-200 ease-out motion-reduce:transition-none ${appMode === "autorequest" ? "opacity-100" : "-rotate-45 opacity-0"}`}
+              />
+            </span>
             <div className="leading-tight">
-              <div className="font-semibold tracking-[-0.01em]">AutoListing</div>
+              <div className="font-semibold tracking-[-0.01em]">{appMode === "autorequest" ? "AutoRequest" : "AutoListing"}</div>
               <div className="text-[11px] text-fg-subtle">{t("Part of the ISC toolchain")}</div>
             </div>
           </button>
 
-          {needsSetup ? null : (
+          {needsSetup || appMode === "autorequest" ? null : (
             <SegmentedControl
               aria-label={t("What to do")}
               selectedKeys={[tab]}

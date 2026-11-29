@@ -25,6 +25,41 @@
   --app-canvas: #0b0b0b;
 }
 
+/* Accents (krts.ui's primary tokens): AutoListing light blue, AutoRequest orange (App.tsx sets data-app on <html>).
+   Light mode keeps white text on the accent; dark mode uses a lighter accent with dark text. */
+:root {
+  --krts-primary: #0b7be0;
+  --krts-primary-hover: #2088ea;
+  --krts-primary-pressed: #3a96ee;
+  --krts-primary-line: #0866c0;
+  --krts-primary-fg: #fff;
+  --krts-focus: #0b7be0;
+}
+:root:where(.dark, [data-theme="dark"]) {
+  --krts-primary: #5cb3ff;
+  --krts-primary-hover: #74bfff;
+  --krts-primary-pressed: #8ccaff;
+  --krts-primary-line: #a8d6ff;
+  --krts-primary-fg: #06223d;
+  --krts-focus: #5cb3ff;
+}
+:root[data-app="autorequest"] {
+  --krts-primary: #d45a00;
+  --krts-primary-hover: #e06a14;
+  --krts-primary-pressed: #e87a2a;
+  --krts-primary-line: #b34b00;
+  --krts-primary-fg: #fff;
+  --krts-focus: #d45a00;
+}
+:root[data-app="autorequest"]:where(.dark, [data-theme="dark"]) {
+  --krts-primary: #ff8f3a;
+  --krts-primary-hover: #ffa05a;
+  --krts-primary-pressed: #ffb07a;
+  --krts-primary-line: #ffc59c;
+  --krts-primary-fg: #2b1300;
+  --krts-focus: #ff8f3a;
+}
+
 @layer base {
   html,
   body,

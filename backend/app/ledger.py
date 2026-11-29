@@ -53,6 +53,20 @@ CREATE TABLE IF NOT EXISTS bulk_changes (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_bulk_batch ON bulk_changes(batch_id);
+-- Buyer requests (Ζητήσεις) created by AutoRequest (app/autorequest.py): the same site request is not saved twice,
+-- and only these can be deleted again.
+CREATE TABLE IF NOT EXISTS requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,            -- 'spitogatos' | 'notes' | 'link'
+    source_code TEXT,                -- the site's request code
+    summary TEXT,
+    crm_request_id INTEGER,
+    crm_customer_id INTEGER,
+    customer_created INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_requests_code ON requests(source, source_code);
 """
 
 
@@ -149,6 +163,44 @@ class Ledger:
                 " AND crm_listing_id IS NOT NULL LIMIT 1",
                 (customer_id, exclude_row),
             ).fetchone()
+            return row is not None
+
+    # -- AutoRequest ---------------------------------------------------------------------
+    def add_request(self, *, source: str, source_code: Optional[str], summary: str, crm_request_id: int,
+                    crm_customer_id: Optional[int], customer_created: bool) -> int:
+        with self._lock, self._connect() as db:
+            cur = db.execute(
+                "INSERT INTO requests (source, source_code, summary, crm_request_id, crm_customer_id, customer_created,"
+                " created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (source, source_code, summary, crm_request_id, crm_customer_id, int(customer_created), _now()),
+            )
+            return int(cur.lastrowid)
+
+    def find_request(self, source: str, source_code: Optional[str]) -> Optional[dict]:
+        """The live request already saved for this site request code."""
+        if not source_code:
+            return None
+        with self._lock, self._connect() as db:
+            row = db.execute(
+                "SELECT * FROM requests WHERE source = ? AND source_code = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1",
+                (source, source_code),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def request_row(self, crm_request_id: int) -> Optional[dict]:
+        with self._lock, self._connect() as db:
+            row = db.execute("SELECT * FROM requests WHERE crm_request_id = ? AND deleted_at IS NULL", (crm_request_id,)).fetchone()
+            return dict(row) if row else None
+
+    def mark_request_deleted(self, row_id: int) -> None:
+        with self._lock, self._connect() as db:
+            db.execute("UPDATE requests SET deleted_at = ? WHERE id = ?", (_now(), row_id))
+
+    def customer_used_by_listing(self, customer_id: int) -> bool:
+        """True when a live listing we created points to this contact."""
+        with self._lock, self._connect() as db:
+            row = db.execute("SELECT 1 FROM submissions WHERE crm_customer_id = ? AND deleted_at IS NULL"
+                             " AND crm_listing_id IS NOT NULL LIMIT 1", (customer_id,)).fetchone()
             return row is not None
 
 

@@ -29,6 +29,26 @@ xe.gr / spitogatos.gr addresses (`adLinkFrom`; any page can open such a link) an
 (`open-links` IPC, queued until the page says `links-ready`). `App.tsx` starts them like pasted links; links that
 arrive during a run wait for it; without a CRM login they wait in the "Add by link" box.
 
+**AutoRequest** (click the logo: the app switches between AutoListing, light blue, and AutoRequest, orange; `data-app` on
+`<html>` sets krts.ui's `--krts-primary*` tokens in `index.css`): a buyer's request (Ζήτηση) into the CRM, then the
+CRM's own matching listings. `AutoRequest.tsx`, `/api/autorequest/*`, `app/autorequest.py`, `processing/request_text.py`.
+* Text is read by rules (`parse_text`), in one of two forms:
+  * the "LIVE at Spitogatos" e-mail: code, date, contact line, the "ψάχνει ακίνητο" line (its price = the most they pay,
+    its size = the least), then the message, which wins (105-140 τμ, 3 δωμάτια, the areas it lists, χρονολογίας από 2010);
+  * free call notes: the same rules over the whole text, with capitalised words as place guesses kept only when the CRM
+    has that place.
+* When the name model is downloaded it reads the message too (`name_model.read_json` + `request_text.model_grammar`)
+  and only fills what the rules missed.
+* Places are matched to `SearchLocation` (abbreviations "Ν. Σμύρνη"; same-name places told apart by the site's
+  "(Αθήνα - Βόρεια Προάστια)", then the other places' county, then Attica).
+* The contact follows the owner rules (phone, then e-mail, linked unchanged; else "@ΕΠΩΝΥΜΟ", Greek capitals, gender →
+  Προσφώνηση, lead source Spitogatos).
+* The user checks the form, picks the agent (no default) and saves.
+* `autorequest:details?<fields>` / `autorequest:freeform?text=<text>` links (`docs/AUTOREQUEST_LINKS.md`; Electron
+  `requestLinkFrom`, `open-requests` IPC, the same registration and single instance as `autolisting:`) save straight
+  away when they carry an `agent=` and nothing is missing; otherwise the form waits.
+* The same Spitogatos request code is not saved twice (ledger `requests` table).
+
 **Bulk editor** (header nav "Bulk changes" → `BulkEditor.tsx` + `components/bulk/`, `/api/bulk/*`, `app/bulk.py`):
 finds CRM listings with the panel grid's own search (`EstateSvc::SearchRequest`), downloads them as .xlsx with
 chosen columns (openpyxl), and changes many at once: price, status, responsible agent, service agent, street
@@ -56,7 +76,8 @@ backend/app/
   scrapers/         xe.py, spitogatos.py — return PRIVATE listings only (raw dicts)
   bulk.py           bulk editor: CRM listing search, .xlsx export, preview + confirmed bulk changes
   full_export.py    bulk editor's full export: every field + photo into a password-protected .alx (AES zip)
-  processing/       links.py (pasted ad links → site + id), vocab.py (CRM ids/values), normalize.py (raw → models.Listing),
+  autorequest.py    AutoRequest: request text/link → CRM places, buyer contact, UpdateRequest, matches, delete
+  processing/       links.py (pasted ad links → site + id), request_text.py (buyer request text / link fields → RequestDraft), vocab.py (CRM ids/values), normalize.py (raw → models.Listing),
                     places.py (same-name places told apart by county), defaults.py (office defaults for homes),
                     enrich.py (CRM location match, "same
                     property" + merging the other site's twin), update.py (updating the CRM listing of the
@@ -124,6 +145,10 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   (`update.form_payload` + agents) and are read back; anything else that changed stops the batch. Every
   change goes into the ledger's `bulk_changes` table with the value before. Dry run is respected. Searches
   and uploads refuse to start while a batch runs. Status / agents use the panel's own mass methods.
+* **AutoRequest** only creates: a buyer contact (when none is found by phone / e-mail) and a request, exactly as the
+  request form saves a new one (`autorequest.request_payload`), read back after saving. It deletes only requests in its
+  ledger table (`requests`), and their contact only when it created it and the contact has no other request or listing.
+  Dry run is respected.
 * Outside the bulk editor: never delete a CRM record that AutoListing did not create (ledger rows with `action = 'created'`; rows
   with `action = 'updated'` are never deleted). `delete_created` re-reads the listing by code and refuses if
   the ID differs, and keeps a contact that has other listings.
@@ -185,6 +210,18 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   an "originalimages" document, `RestoreOriginalImage`) and `<ImagePath>.thumb` (300 px). An unknown path answers
   **200 with a "no photo" placeholder**, not 404 (`photos.crm_photo_url`, `crm_placeholder_url`).
 * Delete listing: `DeleteListings {Listings: [{ID, ListingCode, Statusid: 3}]}`.
+* Requests (Ζητήσεις; panel `partials/RequestEdit.html`, `admin-built.js` is at `/panel/admin-built.js`):
+  * Create: `AdminSvc::UpdateRequest&id=-1` with `{Payload, Delta: null}` returns the new id. The payload has
+    `Customer` = the contact's `CustomerDetails` record, `OwnerID` = the agent, `Statusid` (`autorequest.REQUEST_STATUSES`;
+    1 Ενεργή, 9 Προσωρινή), `ListingTypeID`, `ItemCategory`, `SpecificItemTypes`, `CurrentPricefrom/to`, `Sizefrom/to`,
+    `Locations [{Region, County, City, District}]`, `Description` (= ΣΗΜΕΙΩΣΕΙΣ ΜΟΥ; `Comcus` = Παρατηρήσεις Πελάτη).
+  * Tags are ranges `{ID, TypeID: 6, TagValue: {From, To}}` (Υ/Δ 6, Μπάνια 50, Κατασκευή 10, Όροφος 5: −1 basement,
+    0 ground floor) or yes/no TypeID 4.
+  * The form refuses an active home request without `Sizefrom`.
+  * Read: `RequestDetailsFull&id=` → `{Res: {Reqdata}}`. List: `SearchRequestData&status=-1 {CustomerID|Offset, Limit}`
+    → `{Requests}`.
+  * The CRM's matching: `GetMatchReqs&id=` (listing rows). Delete: `RemoveRequests {Id}`. The panel page is
+    `/panel/requests/<id>`.
 * Status 10 = Ιδιωτικό-Εμπιστευτικό (Διαθέσιμο). Lead source 20 = Χρυσή Ευκαιρία (xe), 30 = Spitogatos.
 * Attribute tags `{ID, TypeID, TagValue}`: TypeID 1 int, 2 fixed-list text, 4 bool. Allowed values are in
   `vocab.CRM_OPTIONS`. Note "Xωρίς θέρμανση" starts with a **Latin X** in the CRM. Each tag definition has

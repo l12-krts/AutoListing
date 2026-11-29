@@ -28,6 +28,12 @@
         "schemes": [
           "autolisting"
         ]
+      },
+      {
+        "name": "AutoRequest link",
+        "schemes": [
+          "autorequest"
+        ]
       }
     ],
     "files": [
