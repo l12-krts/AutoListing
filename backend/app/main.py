@@ -9,7 +9,7 @@ from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from . import __version__
@@ -339,6 +339,42 @@ def bulk_export(body: BulkExportRequest):
     content = bulk.export(body.ids, body.columns, body.lang, settings_store.get().crm_base_url.rstrip("/"), _bulk_crm)
     return Response(content=content, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": 'attachment; filename="listings.xlsx"'})
+
+
+class FullExportRequest(BaseModel):
+    ids: list[int] = []
+    password: str
+    lang: str = "el"
+
+
+@app.post("/api/bulk/full-export")
+def bulk_full_export(body: FullExportRequest):
+    """Start a full export (every field, the owner contact, agents, notes and photos) into a password-protected
+    .alx file; poll GET /api/bulk/full-export, then download /api/bulk/full-export/file."""
+    task = bulk.start_full_export(_bulk_crm, body.ids, body.password, body.lang,
+                                  settings_store.get().crm_base_url.rstrip("/"))
+    return task.snapshot()
+
+
+@app.get("/api/bulk/full-export")
+def bulk_full_export_state():
+    return bulk.full_export.snapshot() if bulk.full_export else None
+
+
+@app.post("/api/bulk/full-export/cancel")
+def bulk_full_export_cancel():
+    if bulk.full_export and bulk.full_export.state == "running":
+        bulk.full_export.cancel.set()
+    return bulk.full_export.snapshot() if bulk.full_export else None
+
+
+@app.get("/api/bulk/full-export/file")
+def bulk_full_export_file():
+    task = bulk.full_export
+    if not task or task.state != "done" or not task.path or not task.path.exists():
+        raise AppError("EXPORT_GONE", L("No file", "Δεν υπάρχει αρχείο"),
+                       L("The export file is no longer there. Export again.", "Το αρχείο της εξαγωγής δεν υπάρχει πια. Εξάγετε ξανά."))
+    return FileResponse(task.path, media_type="application/octet-stream", filename=task.file_name)
 
 
 class BulkPreviewRequest(BaseModel):

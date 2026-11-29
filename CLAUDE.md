@@ -29,13 +29,21 @@ the field editor (`bulk/FieldEditor.tsx`) search it in both languages. Search ro
 grid rows have; the table asks `POST /api/bulk/values` for the visible page's other columns (ListingDetailsFull,
 read 6 at a time, cached until the next search) and polls `GET /api/bulk/reading` for the progress, shown on the
 table and on the export / preview buttons. The preview lists each field's before → after (long texts cut where
-they differ, `bulk.clip_pair`). See the hard rules below for how it may touch records.
+they differ, `bulk.clip_pair`). **Full export** (`FullExportDialog.tsx`, `/api/bulk/full-export*`, `app/full_export.py`,
+read-only): every catalog field, the CRM's own records, owner contact (`CustomerDetails`), agents, notes and the photos as
+the CRM stores them, into one `.alx` file = a zip encrypted with AES-256 (pyzipper, WinZip AE-2, opens in 7-Zip) with a
+password the user types (not saved); `manifest.json` + `listings/<code>/listing.json` + `photos/NN.jpg`. Runs in the
+background (6 listings at a time), can be stopped; only the latest file is kept in `~/.autolisting/exports/`.
+`BulkService.record` lets an empty ListingDetailsFull value keep the grid row's (it has `ListingAddress`,
+`ListingRegion`, `CustName`… empty, which blanked those columns in the .xlsx once a detail column was chosen); the
+preview uses the record as it is (`fill=False`). See the hard rules below for how it may touch records.
 
 ```
 backend/app/
   browser.py        undetected-chromedriver session (hidden window, in-page fetch, crash restart)
   scrapers/         xe.py, spitogatos.py — return PRIVATE listings only (raw dicts)
   bulk.py           bulk editor: CRM listing search, .xlsx export, preview + confirmed bulk changes
+  full_export.py    bulk editor's full export: every field + photo into a password-protected .alx (AES zip)
   processing/       links.py (pasted ad links → site + id), vocab.py (CRM ids/values), normalize.py (raw → models.Listing),
                     places.py (same-name places told apart by county), defaults.py (office defaults for homes),
                     enrich.py (CRM location match, "same

@@ -13,6 +13,7 @@ hiddenimports = (
     collect_submodules("uvicorn")  # protocol/loop implementations are picked at runtime
     + collect_submodules("app")
     + collect_submodules("openpyxl")  # imported only when a list is exported to .xlsx
+    + collect_submodules("pyzipper") + collect_submodules("Cryptodome.Cipher")  # full export (.alx, AES zip)
     + ["setuptools._distutils.version"]  # undetected_chromedriver imports distutils
 )
 

@@ -27,7 +27,7 @@ import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from typing import Any, Callable, Literal, Optional
+from typing import TYPE_CHECKING, Any, Callable, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -41,6 +41,9 @@ from .processing import crm_fields
 from .processing.update import (_TEXT_KEYS, AGENT_KEYS, UpdatePlan, _same, form_payload, has_value, read_key,
                                 single_entrustment, unexpected_changes)
 from .processing.vocab import CRM_STATUS_DELETED, strip_accents
+
+if TYPE_CHECKING:
+    from .full_export import ExportTask
 
 log = logging.getLogger("autolisting.bulk")
 
@@ -867,6 +870,7 @@ class BulkService:
         self._agents: dict[int, str] = {}
         self._previews: dict[str, tuple[BulkOperation, list[dict]]] = {}
         self.task: Optional[BulkTask] = None
+        self.full_export: Optional["ExportTask"] = None  # the latest full export (.alx), app/full_export.py
         self._lock = threading.Lock()
 
     def busy(self) -> bool:
@@ -891,11 +895,13 @@ class BulkService:
         context = self._context()
         return {"_id": record.get("ID"), **{c: _plain(column_value(c, record, context, lang)) for c in columns}}
 
-    def record(self, listing_id: int) -> dict:
-        """A listing's grid row with its ListingDetailsFull merged in, when that was read."""
+    def record(self, listing_id: int, fill: bool = True) -> dict:
+        """A listing's grid row with its ListingDetailsFull merged in, when that was read. The record wins, but
+        with ``fill`` a value it leaves empty keeps the grid row's (it has ``ListingAddress``, ``ListingRegion``,
+        ``CustName``… empty or not at all, so they went missing from the file once any detail column was read)."""
         row = self._rows[listing_id]
         detail = self._details.get(listing_id)
-        return {**row, **detail} if detail else row
+        return merge_record(row, detail, fill) if detail else row
 
     def load_details(self, crm_factory: Optional[Callable[[], CRMClient]], ids: list[int]) -> None:
         """Read ListingDetailsFull of these listings (those not read yet), several at a time."""
@@ -972,6 +978,28 @@ class BulkService:
         rows = [self.record(i) for i in ids]
         return export_xlsx(rows, columns, lang, {"agents": self._agents, "base_url": base_url})
 
+    def start_full_export(self, crm_factory: Callable[[], CRMClient], ids: list[int], password: str, lang: str,
+                          base_url: str) -> "ExportTask":
+        """Start writing every field and photo of these listings (all of the last search when empty) into a
+        password-protected .alx file, in the background (read-only)."""
+        from .full_export import ExportTask, FullExporter, check_password, clear_old_exports
+
+        check_password(password)
+        rows = self.rows(ids) if ids else list(self._rows.values())
+        if not rows:
+            raise AppError("BULK_NOTHING", L("Nothing to export", "Τίποτα για εξαγωγή"),
+                           L("Search and select the listings to export.", "Αναζητήστε και επιλέξτε τα ακίνητα για εξαγωγή."))
+        with self._lock:
+            if self.full_export and self.full_export.state == "running":
+                raise AppError("BUSY", L("Already exporting", "Εξάγεται ήδη"),
+                               L("A full export is still running.", "Μια πλήρης εξαγωγή εκτελείται ακόμη."))
+            clear_old_exports()
+            task = ExportTask(len(rows), lang)
+            self.full_export = task
+        exporter = FullExporter(task, rows, dict(self._details), dict(self._agents), crm_factory, password, base_url)
+        threading.Thread(target=exporter.run, name="full-export", daemon=True).start()
+        return task
+
     def preview(self, ids: list[int], op: BulkOperation, lang: str = "el",
                 crm_factory: Optional[Callable[[], CRMClient]] = None) -> dict:
         _check_operation(op)
@@ -980,7 +1008,7 @@ class BulkService:
             # Tags need the listing's property type, other fields may not be in the grid rows.
             if any(e.field.startswith("t:") for e in op.edits) or crm_fields.needs_detail([e.field for e in op.edits]):
                 self.load_details(crm_factory, ids)
-            rows = [self.record(int(r["ID"])) for r in rows]
+            rows = [self.record(int(r["ID"]), fill=False) for r in rows]
         changes = preview(rows, op, self._agents, lang)
         token = uuid.uuid4().hex
         with self._lock:
@@ -1077,6 +1105,21 @@ def _check_operation(op: BulkOperation) -> None:
             if info["kind"] == "choice" and edit.action == "set" and info.get("options") and \
                     str(edit.value) not in {o["value"] for o in info["options"]} and edit.field == "f:ListingTypeID":
                 bad(f"{name_en}: choose one of the values.", f"«{name_el}»: επιλέξτε μία από τις τιμές.")
+
+
+def _empty(value) -> bool:
+    return value is None or value == "" or value == [] or value == {}
+
+
+def merge_record(row: dict, detail: dict, fill: bool = True) -> dict:
+    """A grid row with a ListingDetailsFull record over it; with ``fill`` the row's values stay where the
+    record's are empty (the table shows the row's value, the file must show the same)."""
+    merged = {**row, **detail}
+    if fill:
+        for key, value in row.items():
+            if not _empty(value) and _empty(detail.get(key)):
+                merged[key] = value
+    return merged
 
 
 def _plain(value):

@@ -10,6 +10,7 @@ import type {
   BulkRow,
   BulkSearchResult,
   BulkTask,
+  FullExportTask,
   JobEvent,
   JobSnapshot,
   LedgerRow,
@@ -154,34 +155,41 @@ export const api = {
     request<BulkTask>("/api/bulk/apply", { method: "POST", body: JSON.stringify({ token, confirm }) }),
   bulkTask: () => request<BulkTask | null>("/api/bulk/task"),
   /** The chosen listings (all of the last search when `ids` is empty) as an .xlsx file. */
-  bulkExport: async (ids: number[], columns: string[], lang: string): Promise<Blob> => {
-    let res: Response;
-    try {
-      res = await fetch(`${API_BASE}/api/bulk/export`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids, columns, lang }),
-      });
-    } catch (err) {
-      throw networkError("/api/bulk/export", err);
-    }
-    if (!res.ok) {
-      const body = await res.json().catch(() => null);
-      throw new ApiError(
-        body?.error || {
-          code: `HTTP_${res.status}`,
-          title: { en: "Something went wrong", el: "Κάτι πήγε στραβά" },
-          message: { en: `The export failed (HTTP ${res.status}).`, el: `Η εξαγωγή απέτυχε (HTTP ${res.status}).` },
-          time: new Date().toISOString(),
-        },
-        res.status,
-      );
-    }
-    return res.blob();
-  },
+  bulkExport: (ids: number[], columns: string[], lang: string): Promise<Blob> =>
+    fetchFile("/api/bulk/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, columns, lang }) }),
+  /** Start a full export (every field and photo) of these listings into a password-protected .alx file. */
+  bulkFullExport: (ids: number[], password: string, lang: string) =>
+    request<FullExportTask>("/api/bulk/full-export", { method: "POST", body: JSON.stringify({ ids, password, lang }) }),
+  bulkFullExportState: () => request<FullExportTask | null>("/api/bulk/full-export"),
+  bulkFullExportCancel: () => request<FullExportTask | null>("/api/bulk/full-export/cancel", { method: "POST" }),
+  /** The finished .alx file. */
+  bulkFullExportFile: (): Promise<Blob> => fetchFile("/api/bulk/full-export/file"),
 };
 
 /** Subscribe to a job's live events. Reconnects automatically. Returns an unsubscribe function. */
+/** A file the backend sends (an export), or the backend's error. */
+async function fetchFile(path: string, init?: RequestInit): Promise<Blob> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, init);
+  } catch (err) {
+    throw networkError(path, err);
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new ApiError(
+      body?.error || {
+        code: `HTTP_${res.status}`,
+        title: { en: "Something went wrong", el: "Κάτι πήγε στραβά" },
+        message: { en: `The export failed (HTTP ${res.status}).`, el: `Η εξαγωγή απέτυχε (HTTP ${res.status}).` },
+        time: new Date().toISOString(),
+      },
+      res.status,
+    );
+  }
+  return res.blob();
+}
+
 export function subscribeJob(jobId: string, onEvent: (event: JobEvent) => void, startAfter = -1): () => void {
   let last = startAfter;
   let source: EventSource | null = null;
