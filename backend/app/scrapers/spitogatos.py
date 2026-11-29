@@ -241,6 +241,8 @@ class SpitogatosScraper(BaseScraper):
                     continue
                 item["_area"] = area.model_dump()
                 found.setdefault(str(item["id"]), item)
+                if posted and not posted_matches(item.get("uploaded") or item.get("firstPublishDate"), criteria):
+                    self.changed_ids.add(str(item["id"]))
             self.report(
                 L(f"spitogatos.gr · {area.label}: page {page} of {last_page}, {len(found)} private so far",
                   f"spitogatos.gr · {area.label}: σελίδα {page} από {last_page}, {len(found)} ιδιωτικές μέχρι τώρα"),

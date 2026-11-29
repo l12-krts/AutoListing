@@ -19,6 +19,16 @@ with both links (`mark_cross_site_duplicates`). The CRM location, office default
 apply as in a search. A link that cannot be read becomes a failed placeholder `Listing` (empty
 `property_type_label`, see `isUnreadAd`).
 
+**`autolisting:` links** (for a browser extension's "Add with AutoListing" button): opening
+`autolisting:<xe.gr or spitogatos.gr ad URL>` (also `autolisting://…`, URL-encoded, or `autolisting://open?url=…`)
+starts a manual upload of that ad straight away. `electron/main.cjs` registers the scheme (package.json `protocols`
+for the installers, `setAsDefaultProtocolClient` at start on Windows/macOS, a `~/.local/share/applications`
+`.desktop` file + `xdg-mime` for the AppImage; never from a repo checkout), keeps one app instance
+(`requestSingleInstanceLock`: a second launch hands its link over and quits; macOS `open-url`), accepts only
+xe.gr / spitogatos.gr addresses (`adLinkFrom`; any page can open such a link) and sends them to the window
+(`open-links` IPC, queued until the page says `links-ready`). `App.tsx` starts them like pasted links; links that
+arrive during a run wait for it; without a CRM login they wait in the "Add by link" box.
+
 **Bulk editor** (header nav "Bulk changes" → `BulkEditor.tsx` + `components/bulk/`, `/api/bulk/*`, `app/bulk.py`):
 finds CRM listings with the panel grid's own search (`EstateSvc::SearchRequest`), downloads them as .xlsx with
 chosen columns (openpyxl), and changes many at once: price, status, responsible agent, service agent, street
@@ -250,7 +260,13 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   early. Detail `creation_date` = "9 Οκτωβρίου 2026". The "Ad posted" filter is sent as
   `publication_age=<days>` (xe's "Ηλικία αγγελίας", any number of days, counted from the ad's last
   publication, so a superset of "created within"): 24 h in Χαλάνδρι = 61 ads / 2 pages instead of 132
-  pages. `system_age` does nothing. `minimum_level` is unverified, so the floor filter runs client-side.
+  pages. It counts whole 24 h periods back from now, while the app's period starts at 00:00 of the day N days
+ago (`filters.posted_cutoff`, as on spitogatos), so `publication_age = N + 1` is sent and the result rows' relative
+age is compared with how far that period reaches back now (`filters.period_days`/`too_old`: xe's "πριν από 2
+ημέρες" is ≥ 1.5 days and can be yesterday morning). With `publication_age=N` and a plain N-day age check, "24 h"
+missed everything from yesterday before this hour. xe has no change date, so it never finds older ads that only
+changed (spitogatos does: its step says how many of its private ads are those, `ScraperBase.changed_ids`).
+`system_age` does nothing. `minimum_level` is unverified, so the floor filter runs client-side.
   Phone: `/services/property_contact_details/<id>`.
   A removed ad gives 404 (or redirects to results): `ListingGoneError`, skipped quietly.
 * **xe.gr reCAPTCHA** (`app/captcha.py`, `HumanCheck`): on a 403/429, `XeScraper._pass_human_check` opens

@@ -341,6 +341,12 @@ def run_search(job: Job, ledger: Ledger) -> None:
             n = len(summaries)
             found_text = L(f"{n} private listing{'s' if n != 1 else ''} found",
                            f"Βρέθηκ{'ε' if n == 1 else 'αν'} {n} ιδιωτικ{'ή αγγελία' if n == 1 else 'ές αγγελίες'}")
+            changed = len(getattr(scraper, "changed_ids", set()) & {str(s.get("id")) for s in summaries})
+            if changed:
+                # Older ads that only changed in the period count here too, but are kept only to update the
+                # CRM listing they match (the other site may not show changes at all, so it finds fewer).
+                found_text = join([found_text, L(f"{changed} of them older ads that changed",
+                                                 f"{changed} από αυτές παλαιότερες αγγελίες που άλλαξαν")], " · ")
             if scraper.stopped_early:
                 # The site stopped answering part-way: keep what was found and say so.
                 job.step(source, "warning", join([found_text, L("the site stopped answering, so the search is incomplete",
