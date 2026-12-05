@@ -237,22 +237,18 @@ SALUTATION_NONE = 2
 
 
 def contact_name(owner: Owner) -> tuple[str, Optional[str]]:
-    """(Lastname, Firstname) of a NEW contact, in capitals without accents and with no leading "@" (the CRM
-    shows "Lastname Firstname"): "ΠΑΠΑΔΟΠΟΥΛΟΣ ΓΙΑΝΝΗΣ", "ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ" without a surname, "ΙΔΙΩΤΗΣ" without a
-    name. Uses the name written by ``name_model.owner_name`` when it has run, else the ad's name in capitals."""
+    """(Lastname, Firstname) of a NEW owner contact. The office marks owners it has not contacted yet
+    with "@" before the surname (the CRM shows "Lastname Firstname"):
+    "@ΠΑΠΑΔΟΠΟΥΛΟΣ ΓΙΑΝΝΗΣ", "@ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ" without a surname, "@ΙΔΙΩΤΗΣ" without a name. (Buyer contacts
+    of AutoRequest get no "@": ``autorequest.buyer_payload``.)
+    Uses the name written by ``name_model.owner_name`` when it has run, else the ad's name in capitals."""
     if owner.crm_first_name or owner.crm_last_name:
-        return _no_at(owner.crm_last_name) or PRIVATE_OWNER, _no_at(owner.crm_first_name) or None
+        return f"@{owner.crm_last_name or PRIVATE_OWNER}", owner.crm_first_name or None
     first, last = _caps(owner.first_name), _caps(owner.last_name)
     if not first and not last and owner.name:
         first, _, last = _caps(owner.name).partition(" ")
-    first, last = (_no_at(x) for x in (first, last))
     first, last = (x if x != PRIVATE_OWNER else "" for x in (first, last))  # "Ιδιώτης" is not a name
-    return last or PRIVATE_OWNER, first or None
-
-
-def _no_at(name: Optional[str]) -> str:
-    """A name without a leading "@" (the office no longer marks new contacts with it)."""
-    return (name or "").strip().lstrip("@").strip()
+    return f"@{last or PRIVATE_OWNER}", first or None
 
 
 def customer_payload(listing: Listing) -> dict:

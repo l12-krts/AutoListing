@@ -29,7 +29,7 @@ The agent is chosen automatically: the request is saved for ΓΡΑΜΜΑΤΕΑΣ
 matching listings. `agent=` picks one instead.
 
 Contacts follow the owner rules: found by phone, then by e-mail, and linked unchanged. Otherwise a new contact
-"ΕΠΩΝΥΜΟ ΟΝΟΜΑ" is created in Greek capitals (no leading "@"), with Προσφώνηση from the name's gender.
+"ΕΠΩΝΥΜΟ ΟΝΟΜΑ" is created in Greek capitals (no "@"), with Προσφώνηση from the name's gender.
 
 ## Fields (`details`)
 

@@ -400,7 +400,7 @@ export function AutoRequest({ opened, onTaken }: Props) {
         ) : null}
 
         <div className="flex flex-col gap-4">
-          <SectionTitle info={t("Found by phone, then by e-mail. An existing contact is linked and never changed. A new one is named like new owners: the surname and name in capitals.")}>
+          <SectionTitle info={t("Found by phone, then by e-mail. An existing contact is linked and never changed. A new one gets the surname and name in capitals, without the \"@\" new owners get.")}>
             {t("Buyer")}
           </SectionTitle>
           {existing ? (

@@ -106,7 +106,7 @@ class CRMMatch(BaseModel):
     # The same property is already in the CRM: adding this ad updates that listing instead of creating one.
     existing_listing_id: Optional[int] = None
     existing_listing_code: Optional[str] = None
-    new_contact_name: Optional[str] = None  # name the owner contact will get if created, e.g. "ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ"
+    new_contact_name: Optional[str] = None  # name the owner contact will get if created, e.g. "@ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ"
     listing_id: Optional[int] = None
     listing_code: Optional[str] = None
     customer_id: Optional[int] = None

@@ -479,7 +479,7 @@ export const EL: Record<string, string> = {
   "Not found in the CRM's areas": "Δεν βρέθηκαν στις περιοχές του CRM",
   "Unknown agent in the link": "Άγνωστος συνεργάτης στον σύνδεσμο",
   "Ignored link fields": "Πεδία του συνδέσμου που αγνοήθηκαν",
-  "Found by phone, then by e-mail. An existing contact is linked and never changed. A new one is named like new owners: the surname and name in capitals.": "Αναζητείται με το τηλέφωνο και μετά με το e-mail. Μια υπάρχουσα επαφή συνδέεται χωρίς αλλαγές. Μια νέα ονομάζεται όπως οι νέοι ιδιοκτήτες: επώνυμο και όνομα με κεφαλαία.",
+  "Found by phone, then by e-mail. An existing contact is linked and never changed. A new one gets the surname and name in capitals, without the \"@\" new owners get.": "Αναζητείται με το τηλέφωνο και μετά με το e-mail. Μια υπάρχουσα επαφή συνδέεται χωρίς αλλαγές. Μια νέα παίρνει επώνυμο και όνομα με κεφαλαία, χωρίς το «@» των νέων ιδιοκτητών.",
   "Buyer": "Ενδιαφερόμενος",
   "Existing contact": "Υπάρχουσα επαφή",
   "Linked unchanged.": "Συνδέεται χωρίς αλλαγές.",

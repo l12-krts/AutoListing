@@ -85,7 +85,7 @@ def test_floor_tag_has_details_block(xe_raw):
 def test_customer_payload_mobile_vs_landline(spitogatos_raw):
     listing = normalize("spitogatos", spitogatos_raw[0])
     payload = customer_payload(listing)
-    assert payload["Lastname"] == "ΠΑΠΑΔΟΠΟΥΛΟΣ" and payload["Firstname"] == "ΓΙΑΝΝΗΣ"
+    assert payload["Lastname"] == "@ΠΑΠΑΔΟΠΟΥΛΟΣ" and payload["Firstname"] == "ΓΙΑΝΝΗΣ"
     assert payload["Mobile"] == "6900000000" and payload["Phones"] is None
     assert payload["SourceID"] == 30  # "Spitogatos" lead source
     listing.owner.phone = "2101234567"
@@ -96,20 +96,20 @@ def test_customer_payload_mobile_vs_landline(spitogatos_raw):
 def test_customer_payload_without_name(xe_raw):
     listing = normalize("xe", xe_raw[0])
     payload = customer_payload(listing)
-    assert (payload["Lastname"], payload["Firstname"]) == ("ΙΔΙΩΤΗΣ", None)
+    assert (payload["Lastname"], payload["Firstname"]) == ("@ΙΔΙΩΤΗΣ", None)
     assert payload["SourceID"] == 20  # "Χρυσή Ευκαιρία" = xe.gr
 
 
 def test_new_contact_names_follow_the_office_convention():
-    # no leading "@"; capitals without accents; the CRM shows "Lastname Firstname"
-    assert contact_name(Owner(first_name="Γιάννης", last_name="Παπαδόπουλος")) == ("ΠΑΠΑΔΟΠΟΥΛΟΣ", "ΓΙΑΝΝΗΣ")
-    assert contact_name(Owner(first_name="Μαρία")) == ("ΙΔΙΩΤΗΣ", "ΜΑΡΙΑ")
-    assert contact_name(Owner(name="Νίκος")) == ("ΙΔΙΩΤΗΣ", "ΝΙΚΟΣ")
-    assert contact_name(Owner(name="Anna  Smith")) == ("SMITH", "ANNA")
-    assert contact_name(Owner(first_name="Άννα Μαρία")) == ("ΙΔΙΩΤΗΣ", "ΑΝΝΑ ΜΑΡΙΑ")  # no surname given
-    assert contact_name(Owner(last_name="Κωνσταντίνου")) == ("ΚΩΝΣΤΑΝΤΙΝΟΥ", None)
-    assert contact_name(Owner(first_name="Ιδιώτης")) == ("ΙΔΙΩΤΗΣ", None)
-    assert contact_name(Owner(phone="6900000000")) == ("ΙΔΙΩΤΗΣ", None)
+    # "@" = not contacted yet; capitals without accents; the CRM shows "Lastname Firstname"
+    assert contact_name(Owner(first_name="Γιάννης", last_name="Παπαδόπουλος")) == ("@ΠΑΠΑΔΟΠΟΥΛΟΣ", "ΓΙΑΝΝΗΣ")
+    assert contact_name(Owner(first_name="Μαρία")) == ("@ΙΔΙΩΤΗΣ", "ΜΑΡΙΑ")
+    assert contact_name(Owner(name="Νίκος")) == ("@ΙΔΙΩΤΗΣ", "ΝΙΚΟΣ")
+    assert contact_name(Owner(name="Anna  Smith")) == ("@SMITH", "ANNA")
+    assert contact_name(Owner(first_name="Άννα Μαρία")) == ("@ΙΔΙΩΤΗΣ", "ΑΝΝΑ ΜΑΡΙΑ")  # no surname given
+    assert contact_name(Owner(last_name="Κωνσταντίνου")) == ("@ΚΩΝΣΤΑΝΤΙΝΟΥ", None)
+    assert contact_name(Owner(first_name="Ιδιώτης")) == ("@ΙΔΙΩΤΗΣ", None)
+    assert contact_name(Owner(phone="6900000000")) == ("@ΙΔΙΩΤΗΣ", None)
 
 
 def test_no_history_note_on_new_listings(xe_raw):
@@ -159,3 +159,15 @@ def test_payload_has_the_public_circle(spitogatos_raw):
     listing.location.lat = listing.location.lng = None
     payload = listing_payload(listing, owner_user_id=115, listing_code="25600", customer_id=999)
     assert payload["Latitude"] is None and payload["Distance"] is None  # no point, no circle
+
+
+def test_owners_get_the_at_sign_buyers_never_do():
+    """Listings: a new owner contact starts with "@" (not contacted yet). Requests: a buyer contact never does,
+    even when the name was typed with one."""
+    from app.autorequest import SaveRequest, buyer_payload
+    from app.processing.request_text import RequestDraft
+
+    assert contact_name(Owner(first_name="Γιάννης", last_name="Παπαδόπουλος"))[0] == "@ΠΑΠΑΔΟΠΟΥΛΟΣ"
+    body = SaveRequest(draft=RequestDraft(phone="6900000000"), locations=[], last_name="@Παπαδόπουλος", first_name="Γιάννης")
+    assert (buyer_payload(body)["Lastname"], buyer_payload(body)["Firstname"]) == ("ΠΑΠΑΔΟΠΟΥΛΟΣ", "ΓΙΑΝΝΗΣ")
+    assert buyer_payload(SaveRequest(draft=RequestDraft(), locations=[]))["Lastname"] == "ΙΔΙΩΤΗΣ"

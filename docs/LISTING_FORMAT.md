@@ -170,7 +170,7 @@ from an ad.
 | `first_name`, `last_name` | string \| null | |
 | `phone` | string \| null | Digits only. Greek numbers have no `+30` / `0030`; foreign numbers keep `00<country code>`. |
 | `email` | string \| null | Lower case. |
-| `crm_first_name`, `crm_last_name` | string \| null | The name a new CRM contact gets, in Greek capitals without accents (`"ΓΕΩΡΓΙΟΣ"`, `"ΙΩΑΝΝΟΥ"`). `crm_last_name` is `"ΙΔΙΩΤΗΣ"` when the surname is missing or abbreviated. Set in the matching step by `name_model.owner_name`. |
+| `crm_first_name`, `crm_last_name` | string \| null | The name a new CRM contact gets, in Greek capitals without accents (`"ΓΕΩΡΓΙΟΣ"`, `"ΙΩΑΝΝΟΥ"`). `crm_last_name` is `"@ΙΔΙΩΤΗΣ"` when the surname is missing or abbreviated. Set in the matching step by `name_model.owner_name`. |
 | `gender` | `"male"` \| `"female"` \| null | Sets the contact's Προσφώνηση (`SalutationID`): male → Κύριε (0), female → Κυρία (1), null → Άνευ (2). |
 
 xe.gr only gives a **phone** (no name, no e-mail). spitogatos.gr gives the `enquirer`'s name, phone and
@@ -190,8 +190,8 @@ the person is Greek, except when the words settle it (`names.forced_origin`): a 
 Greek first name with no surname → Greek. Without the model, names are only capitalised (Greeklish stays
 Latin) and the gender comes from the first-name list.
 
-The CRM contact is built from this (`mapping.contact_name`): `Lastname="ΠΑΠΑΔΟΠΟΥΛΟΣ", Firstname="ΓΙΑΝΝΗΣ"` (no leading "@");
-no surname → `"ΙΔΙΩΤΗΣ"` plus the first name; no name at all (all xe.gr owners) → `"ΙΔΙΩΤΗΣ"` and Άνευ. An
+The CRM contact is built from this (`mapping.contact_name`): `Lastname="@ΠΑΠΑΔΟΠΟΥΛΟΣ", Firstname="ΓΙΑΝΝΗΣ"`;
+no surname → `"@ΙΔΙΩΤΗΣ"` plus the first name; no name at all (all xe.gr owners) → `"@ΙΔΙΩΤΗΣ"` and Άνευ. An
 existing contact with the same phone is linked, never modified.
 
 ### Location: `location`
@@ -249,7 +249,7 @@ These are set while the listing moves through the pipeline, not by the scrapers.
 | --- | --- |
 | `location_id`, `location_label`, `region_id`, `county_id`, `city_id`, `district_id` | The matched CRM location. |
 | `existing_customer_id`, `existing_customer_name` | The owner contact that already exists (found by phone), if any. It is linked, not changed. |
-| `new_contact_name` | The name a new contact will get, e.g. `"ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ"`. |
+| `new_contact_name` | The name a new contact will get, e.g. `"@ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ"`. |
 | `existing_listing_id`, `existing_listing_code` | The same property is already in the CRM with something new in this ad: adding it updates that listing instead of creating one. |
 | `listing_id`, `listing_code`, `url` | The created CRM listing. |
 | `customer_id`, `customer_created` | The contact used and whether the app created it. |
@@ -424,7 +424,7 @@ An anonymised spitogatos.gr listing after normalising, enrichment and the office
     "location_id": 1,
     "location_label": "Χαλάνδρι",
     "existing_customer_id": null,
-    "new_contact_name": "ΠΑΠΑΔΟΠΟΥΛΟΣ ΓΙΑΝΝΗΣ",
+    "new_contact_name": "@ΠΑΠΑΔΟΠΟΥΛΟΣ ΓΙΑΝΝΗΣ",
     "listing_id": null,
     "listing_code": null,
     "customer_created": false,

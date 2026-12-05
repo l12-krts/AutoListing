@@ -56,7 +56,7 @@ CRM's own matching listings. `AutoRequest.tsx`, `/api/autorequest/*`, `app/autor
 * Places are matched to `SearchLocation` (abbreviations "Ν. Σμύρνη"; same-name places told apart by the site's
   "(Αθήνα - Βόρεια Προάστια)", then the other places' county, then Attica).
 * The contact follows the owner rules (phone, then e-mail, linked unchanged; else "ΕΠΩΝΥΜΟ ΟΝΟΜΑ" in Greek capitals
-  with no leading "@" (as owners), gender → Προσφώνηση, lead source Spitogatos).
+  **without** the owners' "@", gender → Προσφώνηση, lead source Spitogatos).
 * The agent: "Automatic" (default) saves the request for ΓΡΑΜΜΑΤΕΑΣ (`SECRETARY`, by name in `GetAgents`), then moves it
   (`transferRequestOwnership`) to the agent who has the most of its matching listings (tie: the newest match's agent; no
   matches: stays with ΓΡΑΜΜΑΤΕΑΣ). The user can pick an agent instead.
@@ -173,10 +173,10 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   too, `enrich.owner_keys`) are **linked, never modified**. One contact per owner: the entry step
   reuses the contact it created for the owner's earlier listing in the run and looks the phone up again just
   before creating one (`pipeline._owner_contact`); the CRM refuses a second contact with the same phone.
-* New contacts follow the office's naming (`mapping.contact_name`): capitals without accents and **no leading
-  "@"** (the office dropped that "not contacted yet" mark), the CRM shows "Lastname Firstname":
-  `Lastname="ΠΑΠΑΔΟΠΟΥΛΟΣ", Firstname="ΓΙΑΝΝΗΣ"`; no surname → `"ΙΔΙΩΤΗΣ"` + first name; no name at all (all
-  xe.gr owners) → `"ΙΔΙΩΤΗΣ"`. The name is
+* New owner contacts follow the office's naming (`mapping.contact_name`), "@" = not contacted yet, capitals
+  without accents, the CRM shows "Lastname Firstname": `Lastname="@ΠΑΠΑΔΟΠΟΥΛΟΣ", Firstname="ΓΙΑΝΝΗΣ"`;
+  no surname → `"@ΙΔΙΩΤΗΣ"` + first name; no name at all (all xe.gr owners) → `"@ΙΔΙΩΤΗΣ"`. Buyer contacts
+  (AutoRequest) never get the "@". The name is
   written in Greek and the Προσφώνηση (`SalutationID` Κύριε 0 / Κυρία 1 / Άνευ 2) set from the owner's
   gender, see "Owner names" below.
 * **The same new property on both sites is one listing** (`enrich.mark_cross_site_duplicates`, `_twins`): the same
