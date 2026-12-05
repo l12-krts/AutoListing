@@ -520,6 +520,8 @@ def _read_details(job: Job, scraper, source: str, summaries: list[dict], offset:
                     log.info("%s was created before the period, skipped", listing.uid)
                     continue
                 # Created earlier but changed in the period: checked against the CRM, kept only to update it.
+                log.info("%s was created on %s, before the period: kept only if it updates a CRM listing",
+                         listing.uid, listing.created_at)
                 listing.older_ad = True
                 job.older[listing.uid] = listing
                 continue
@@ -979,7 +981,7 @@ def update_listing(job: Job, crm: CRMClient, ledger: Ledger, listing: Listing, s
             uploaded = _upload_photos(job, crm, listing, max(0, settings.max_photos - len(known)), known, strict=bool(known))
         listing.crm.photos_uploaded = uploaded
 
-        if not plan.payload and not uploaded and not plan.note_links:
+        if not plan.payload and not uploaded:
             ledger.update(row, crm_listing_id=listing_id, crm_listing_code=code, status="unchanged")
             listing.status = "duplicate"
             listing.status_reason = L(f"Already in the CRM (code {code}), with nothing new.",

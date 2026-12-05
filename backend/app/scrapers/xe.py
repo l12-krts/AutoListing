@@ -50,6 +50,44 @@ def extract_page_data(page_html: str) -> Optional[dict]:
     return best[1] if best else None
 
 
+def _names_place(address: str, name: str) -> bool:
+    """The folded ``address`` names the place ``name``, maybe with its first words abbreviated: "ΝΕΑ ΣΜΥΡΝΗ"
+    is found in "Ν ΣΜΥΡΝΗ ΚΕΝΤΡΟ" ("Ν. Σμύρνη (Κέντρο)" folded), "ΑΓΙΑ ΠΑΡΑΣΚΕΥΗ" in "ΑΓ ΠΑΡΑΣΚΕΥΗ"."""
+    words = fold(name).split()
+    if not words:
+        return False
+    if " ".join(words) in address:
+        return True
+    parts = ["(?:" + "|".join(re.escape(w[:k]) for k in range(len(w), 0, -1) if k == len(w) or k <= 4) + ")"
+             for w in words[:-1]] + [re.escape(words[-1])]
+    return re.search(r"\b" + r"\s+".join(parts), address) is not None
+
+
+def _age(item: dict) -> Optional[float]:
+    """The smallest age xe gives a result ("πριν από 8 ώρες" and "Πριν 7 ώρες" can differ: the youngest
+    counts, so an ad is never dropped on the older reading)."""
+    ages = [a for a in (relative_age_days(item.get(k)) for k in ("date", "active_time_literal")) if a is not None]
+    return min(ages) if ages else None
+
+
+def _total_pages(data: dict) -> Optional[int]:
+    """How many result pages xe has (None when it does not say)."""
+    paging = data.get("paging") or (data.get("selected_values") or {}).get("pagination") or {}
+    if not isinstance(paging, dict):
+        return None
+    for key in ("total_pages", "last_page", "pages"):
+        try:
+            if int(paging.get(key) or 0) > 0:
+                return int(paging[key])
+        except (TypeError, ValueError):
+            pass
+    try:
+        total, per_page = int(paging.get("total_results") or paging.get("total") or 0), int(paging.get("per_page") or 0)
+    except (TypeError, ValueError):
+        return None
+    return -(-total // per_page) if total and per_page else None
+
+
 def extract_ld_listing(page_html: str) -> Optional[dict]:
     for match in _LD_JSON.finditer(page_html):
         try:
@@ -208,12 +246,13 @@ class XeScraper(BaseScraper):
 
     @staticmethod
     def in_area(item: dict, area: Area) -> bool:
-        """xe also returns neighbouring places; keep only listings whose address names the area."""
+        """xe also returns neighbouring places; keep only listings whose address names the area (or its city,
+        for a city-wide area), also abbreviated ("Ν. Σμύρνη", "Αγ. Παρασκευή")."""
         address = fold(item.get("address"))
-        names = {fold(area.name)}
+        names = {area.name}
         if area.city and area.city != area.name and not area.district_id:
-            names.add(fold(area.city))
-        return any(n and n in address for n in names)
+            names.add(area.city)
+        return any(_names_place(address, name) for name in names if name)
 
     # -- search -------------------------------------------------------------------------
     def search(self, criteria: SearchCriteria) -> list[dict]:
@@ -244,8 +283,7 @@ class XeScraper(BaseScraper):
         while page <= criteria.max_pages and (total_pages is None or page <= total_pages):
             self.browser.check_cancel()
             data = self._get_results(self.build_url(criteria, place_id, page))
-            pagination = data.get("paging") or (data.get("selected_values") or {}).get("pagination") or {}
-            total_pages = pagination.get("total_pages") or total_pages or 1
+            total_pages = _total_pages(data) or total_pages  # None: read on until a page comes back empty
             regular = list(data.get("results") or [])
             results = list(regular)
             groups = data.get("unique_group_results")
@@ -255,27 +293,33 @@ class XeScraper(BaseScraper):
                 if item.get("is_commercial") is not False or not item.get("id"):
                     continue
                 if not self.in_area(item, area):
+                    self.log.info("xe.gr ad %s (%s) is outside %s, skipped", item.get("id"), item.get("address"), area.label)
                     continue
                 if criteria.property_types:
                     ptype = xe_property_type(item.get("type"), item.get("title"), criteria.category)
                     if ptype not in criteria.property_types:
+                        self.log.info("xe.gr ad %s is a %s, not a type searched, skipped", item.get("id"), ptype)
                         continue
                 if not floor_matches(item.get("levels") or [], criteria):
+                    self.log.info("xe.gr ad %s is on floor %s, skipped", item.get("id"), item.get("levels"))
                     continue
-                if too_old(relative_age_days(item.get("date") or item.get("active_time_literal")), criteria):
+                if too_old(_age(item), criteria):
+                    self.log.info("xe.gr ad %s was posted %r, before the period, skipped", item.get("id"), item.get("date"))
                     continue
                 item["_area"] = area.model_dump()
                 found.setdefault(str(item["id"]), item)
+            shown = total_pages or "?"
             self.report(
-                L(f"xe.gr · {area.label}: page {page} of {total_pages}, {len(found)} private so far",
-                  f"xe.gr · {area.label}: σελίδα {page} από {total_pages}, {len(found)} ιδιωτικές μέχρι τώρα"),
+                L(f"xe.gr · {area.label}: page {page} of {shown}, {len(found)} private so far",
+                  f"xe.gr · {area.label}: σελίδα {page} από {shown}, {len(found)} ιδιωτικές μέχρι τώρα"),
                 page, total_pages,
             )
             if len(found) >= criteria.max_results or not results:
                 return
-            # Results are sorted newest first, so once the last ad on a page is older than the
-            # "ad posted" limit, every later page is too.
-            if regular and too_old(relative_age_days(regular[-1].get("date") or regular[-1].get("active_time_literal")), criteria):
+            # Results are sorted newest first, so once a whole page is older than the "ad posted" limit,
+            # every later page is too. The whole page, not its last ad: promoted ads are not in date order.
+            ordered = [r for r in regular if not (r.get("promoted") or r.get("sponsored"))]
+            if ordered and all(too_old(_age(r), criteria) for r in ordered):
                 return
             page += 1
 

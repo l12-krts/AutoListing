@@ -139,9 +139,25 @@ def parse_date(value) -> Optional[str]:
     m = _re.match(r"^\s*(\d{4})-(\d{2})-(\d{2})", value)
     if m:
         return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
-    m = _re.match(r"^\s*(\d{1,2})\s+(\S+)\s+(\d{4})", value)
-    if m and fold(m.group(2)) in _GREEK_MONTHS:
-        return f"{m.group(3)}-{_GREEK_MONTHS[fold(m.group(2))]:02d}-{int(m.group(1)):02d}"
+    m = _re.match(r"^\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\b", value)  # 05/12/2026
+    if m and 1 <= int(m.group(2)) <= 12 and 1 <= int(m.group(1)) <= 31:
+        return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+    m = _re.match(r"^\s*(\d{1,2})\s+(\S+?)\.?,?\s+(\d{4})", value)
+    month = _greek_month(m.group(2)) if m else None
+    if month:
+        return f"{m.group(3)}-{month:02d}-{int(m.group(1)):02d}"
+    return None
+
+
+def _greek_month(word: str) -> Optional[int]:
+    """'Δεκεμβρίου', 'Δεκέμβριος' or 'Δεκ' → 12."""
+    key = fold(word)
+    if key in _GREEK_MONTHS:
+        return _GREEK_MONTHS[key]
+    if len(key) >= 3:
+        hits = {n for name, n in _GREEK_MONTHS.items() if name.startswith(key) or name[:-2] == key[:-2]}
+        if len(hits) == 1:
+            return hits.pop()
     return None
 
 

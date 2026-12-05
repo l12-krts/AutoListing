@@ -168,6 +168,8 @@ class Listing(BaseModel):
     images: list[str] = Field(default_factory=list)
     # The same property's ads on the other site, merged into this one (their links go into the remarks).
     other_urls: list[str] = Field(default_factory=list)
+    # The creation day (YYYY-MM-DD) of each of those ads, by link: written above its link in the remarks.
+    other_dates: dict[str, str] = Field(default_factory=dict)
     owner: Owner = Field(default_factory=Owner)
     location: Location = Field(default_factory=Location)
 

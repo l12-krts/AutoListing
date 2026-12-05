@@ -237,9 +237,10 @@ SALUTATION_NONE = 2
 
 
 def contact_name(owner: Owner) -> tuple[str, Optional[str]]:
-    """(Lastname, Firstname) of a NEW contact. The office marks owners it has not contacted yet
+    """(Lastname, Firstname) of a NEW owner contact. The office marks owners it has not contacted yet
     with "@" before the surname (the CRM shows "Lastname Firstname"):
-    "@ΠΑΠΑΔΟΠΟΥΛΟΣ ΓΙΑΝΝΗΣ", "@ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ" without a surname, "@ΙΔΙΩΤΗΣ" without a name.
+    "@ΠΑΠΑΔΟΠΟΥΛΟΣ ΓΙΑΝΝΗΣ", "@ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ" without a surname, "@ΙΔΙΩΤΗΣ" without a name. (Buyer contacts
+    of AutoRequest get no "@": ``autorequest.buyer_payload``.)
     Uses the name written by ``name_model.owner_name`` when it has run, else the ad's name in capitals."""
     if owner.crm_first_name or owner.crm_last_name:
         return f"@{owner.crm_last_name or PRIVATE_OWNER}", owner.crm_first_name or None
@@ -285,15 +286,32 @@ def customer_payload(listing: Listing) -> dict:
     }
 
 
+def remark_date(created_at: Optional[str]) -> Optional[str]:
+    """An ad's creation day as the remarks write it: "2026-12-05" → "05/12/2026"."""
+    if not created_at or len(created_at) < 10:
+        return None
+    year, month, day = created_at[:10].split("-")
+    return f"{day}/{month}/{year}"
+
+
+def ad_lines(listing: Listing, urls: Optional[list[str]] = None) -> list[str]:
+    """Each ad of the property, its creation day above its link: the ad itself, then the same property's ads
+    on the other site (``other_urls``, merged into it). ``urls`` keeps only those links."""
+    lines: list[str] = []
+    dates = {listing.source_url: listing.created_at, **listing.other_dates}
+    for url in [listing.source_url, *listing.other_urls]:
+        if not url or (urls is not None and url not in urls) or url in lines:
+            continue
+        day = remark_date(dates.get(url))
+        lines += [day, url] if day else [url]
+    return lines
+
+
 def entrust_remarks(listing: Listing) -> str:
-    """Στοιχεία Ανάθεσης → Παρατηρήσεις: the ad's creation date, the ad link (and the same property's
-    ad on the other site), then the ad's description. The map point goes into Οδηγίες (``map_point``)."""
-    lines = []
-    if listing.created_at:
-        year, month, day = listing.created_at.split("-")
-        lines.append(f"{day}/{month}/{year}")
-    lines.append(listing.source_url)
-    lines += listing.other_urls
+    """Στοιχεία Ανάθεσης → Παρατηρήσεις: each ad of the property, its creation date (DD/MM/YYYY) above its link
+    (the ad, then the same property's ad on the other site), then the ad's description. The map point goes into
+    Οδηγίες (``map_point``)."""
+    lines = ad_lines(listing)
     if listing.description:
         lines.append(listing.description.replace("\n", "  "))
     return "\n".join(lines)

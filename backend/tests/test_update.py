@@ -27,12 +27,14 @@ def test_new_price_and_other_site_link(spitogatos_raw):
     record = crm_record(listing)
     listing.price = 350000
     listing.other_urls = ["https://www.xe.gr/property/d/x/1"]
+    listing.other_dates = {"https://www.xe.gr/property/d/x/1": "2026-12-05"}
     plan = plan_update(record, listing)
 
     assert plan.changed == {"CurrentPrice", "EntrustCust"}
     assert plan.payload["CurrentPrice"] == 350000
     remarks = plan.payload["EntrustCust"]["Comments"]
-    assert remarks.startswith(record["EntrustCust"][0]["Comments"]) and remarks.endswith("https://www.xe.gr/property/d/x/1")
+    # the new ad goes on top, its creation date above its link; what the remarks had stays below
+    assert remarks == "05/12/2026\nhttps://www.xe.gr/property/d/x/1\n" + record["EntrustCust"][0]["Comments"]
     assert plan.payload["EntrustCust"]["Entrusmentid"] == 4242  # the existing owner link, not a new one
     # everything else is sent back exactly as the CRM has it, under the names the edit form saves with
     for key, value in plan.payload.items():
@@ -118,3 +120,36 @@ def test_empty_tags_count_as_missing(spitogatos_raw):
 
     after = as_details({**form_payload(record), "EntrustCust": record["EntrustCust"][0]})
     assert not [p for p in unexpected_changes(record, after, plan) if p.startswith("Tags lost")]
+
+
+def test_new_ad_link_and_date_go_on_top(spitogatos_raw):
+    listing = _listing(spitogatos_raw)
+    record = crm_record(listing)
+    record["EntrustCust"][0]["Comments"] = "01/10/2026\nhttps://www.spitogatos.gr/aggelia/11old\nΠαλιό κείμενο"
+    listing.created_at = "2026-12-05"
+    plan = plan_update(record, listing)
+    assert plan.links == [listing.source_url]
+    assert plan.payload["EntrustCust"]["Comments"] == (
+        f"05/12/2026\n{listing.source_url}\n01/10/2026\nhttps://www.spitogatos.gr/aggelia/11old\nΠαλιό κείμενο")
+    assert "1 ad link" in en(plan.summary())
+
+
+def test_several_owners_write_into_the_ads_owner(spitogatos_raw):
+    listing = _listing(spitogatos_raw)
+    record = crm_record(listing)
+    mine = {**record["EntrustCust"][0], "Comments": "x"}
+    other = {**mine, "Entrusmentid": 5151, "Customerid": 777, "Comments": "y"}
+    record["EntrustCust"] = [other, mine]
+    assert plan_update(record, listing).lost_links == [listing.source_url]  # which owner? none is touched
+    listing.crm.existing_customer_id = mine["Customerid"]
+    plan = plan_update(record, listing)
+    assert plan.payload["EntrustCust"]["Entrusmentid"] == mine["Entrusmentid"]
+    assert plan.payload["EntrustCust"]["Comments"].endswith("\nx")
+
+
+def test_no_owner_assignment_is_not_reported_as_an_update(spitogatos_raw):
+    listing = _listing(spitogatos_raw)
+    record = crm_record(listing)
+    record["EntrustCust"] = []
+    plan = plan_update(record, listing, crm_photo_count=len(listing.images))
+    assert plan.empty and plan.lost_links == [listing.source_url]

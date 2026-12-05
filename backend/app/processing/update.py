@@ -28,7 +28,7 @@ from typing import Optional
 
 from ..i18n import L, Text
 from ..models import SOURCE_LABELS, Listing
-from .mapping import build_tags, listing_payload, map_point
+from .mapping import ad_lines, build_tags, listing_payload, map_point
 from .vocab import FEATURE_LABELS, FEATURE_TAGS, TAG
 
 log = logging.getLogger("autolisting.update")
@@ -151,11 +151,19 @@ def crm_floor(detail: dict) -> Optional[str]:
     return None
 
 
-def single_entrustment(detail: dict) -> Optional[dict]:
-    """The listing's owner link (EntrustCust), when there is exactly one with an id."""
+def single_entrustment(detail: dict, customer_id=None) -> Optional[dict]:
+    """The listing's owner link (EntrustCust), when there is exactly one with an id. With ``customer_id``, a
+    listing with several owners gives that contact's own link."""
     entrust = detail.get("EntrustCust")
     if isinstance(entrust, list):
-        entrust = entrust[0] if len(entrust) == 1 else None
+        linked = [e for e in entrust if isinstance(e, dict) and e.get("Entrusmentid") not in (None, -1)]
+        if len(entrust) == 1:
+            entrust = entrust[0]
+        elif customer_id is not None:
+            mine = [e for e in linked if str(e.get("Customerid")) == str(customer_id)]
+            entrust = mine[0] if len(mine) == 1 else None
+        else:
+            entrust = None
     return entrust if isinstance(entrust, dict) and entrust.get("Entrusmentid") not in (None, -1) else None
 
 
@@ -168,12 +176,12 @@ class UpdatePlan:
     new_price: Optional[float] = None
     filled: list[str] = field(default_factory=list)  # Greek labels of the fields and tags filled
     links: list[str] = field(default_factory=list)  # links added to the remarks
-    note_links: list[str] = field(default_factory=list)  # new links with no remarks to hold them (note only)
+    lost_links: list[str] = field(default_factory=list)  # new links with no owner assignment to hold them
     more_photos: bool = False  # the ad has more photos than the listing: look for new ones
 
     @property
     def empty(self) -> bool:
-        return self.payload is None and not self.note_links and not self.more_photos
+        return self.payload is None and not self.more_photos
 
     @property
     def price_changed(self) -> bool:
@@ -190,8 +198,8 @@ class UpdatePlan:
             n = len(self.filled)
             en.append(f"{n} new detail{'s' if n != 1 else ''}")
             el.append(f"{n} νέ{'ο στοιχείο' if n == 1 else 'α στοιχεία'}")
-        if self.links or self.note_links:
-            n = len(self.links) + len(self.note_links)
+        if self.links:
+            n = len(self.links)
             en.append(f"{n} ad link{'s' if n != 1 else ''}")
             el.append(f"{n} σύνδεσμ{'ος' if n == 1 else 'οι'} αγγελίας")
         if self.more_photos:
@@ -252,14 +260,17 @@ def plan_update(detail: dict, listing: Listing, crm_photo_count: Optional[int] =
     elif tags:
         log.warning("Listing %s: unexpected Tags shape, its attributes are left as they are", detail.get("ListingCode"))
 
-    entrust = single_entrustment(detail)
+    # The new ad's link goes on top of the remarks, its creation date above it (as on a new listing), so the
+    # newest ad of the property is the first thing read; what the remarks had stays below, unchanged.
+    entrust = single_entrustment(detail, listing.crm.existing_customer_id)
     remarks = (entrust or {}).get("Comments") or ""
-    new_links = [u for u in [listing.source_url, *listing.other_urls] if u and u not in remarks]
+    new_links = [u for u in dict.fromkeys([listing.source_url, *listing.other_urls]) if u and u not in remarks]
     if entrust is not None and new_links:
-        changes["EntrustCust"] = {**copy.deepcopy(entrust), "Comments": "\n".join([remarks.rstrip(), *new_links]).strip()}
+        head = "\n".join(ad_lines(listing, new_links))
+        changes["EntrustCust"] = {**copy.deepcopy(entrust), "Comments": "\n".join([head, remarks.strip()]).strip()}
         plan.links = new_links
     else:
-        plan.note_links = new_links
+        plan.lost_links = new_links
     # The map point goes into Οδηγίες when they are empty, but only along with a real change.
     point = map_point(listing)
     if changes and entrust is not None and point and _empty(entrust.get("Instructions")):

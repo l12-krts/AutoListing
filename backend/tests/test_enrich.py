@@ -151,3 +151,60 @@ def test_owner_found_by_email_when_the_phone_is_new(tmp_path, xe_raw):
     crm = FakeCRM(customers={"owner@example.com": [{"Customerid": 88, "Lastname": "ΠΑΠΑΣ"}]})
     DuplicateChecker(crm, Ledger(tmp_path / "l.db")).check(listing)
     assert listing.crm.existing_customer_id == 88
+
+
+def _twin_pair(xe_raw, spitogatos_raw):
+    a = normalize("xe", xe_raw[1])
+    b = normalize("spitogatos", spitogatos_raw[1])
+    b.size_sqm, b.price, b.images = a.size_sqm, a.price, b.images[:2]
+    b.property_type, b.floor, b.bedrooms = a.property_type, a.floor, a.bedrooms
+    b.location.area, b.location.subarea = a.location.area, a.location.subarea
+    b.location.lat, b.location.lng = a.location.lat, a.location.lng
+    a.created_at, b.created_at = "2026-12-05", "2026-12-04"
+    return a, b
+
+
+def test_new_property_on_both_sites_becomes_one_listing_with_both_links(xe_raw, spitogatos_raw):
+    """The sites name the neighbourhood differently and round the size differently: the same owner's phone
+    still makes it one property, and the remarks get both ads, each with its date."""
+    from app.processing.mapping import entrust_remarks
+
+    a, b = _twin_pair(xe_raw, spitogatos_raw)
+    b.owner.phone = a.owner.phone
+    b.size_sqm = a.size_sqm + 3  # 37 vs 40 m²: more than 4% apart
+    a.crm.city_id = b.crm.city_id = 1107
+    a.crm.district_id, b.crm.district_id = 1, 2  # "Άνω Χαλάνδρι" on one site, "Κέντρο" on the other
+    a.location.exact = b.location.exact = False  # neither shows the exact spot
+    b.description = a.description + " Και αποθήκη στο υπόγειο."
+    mark_cross_site_duplicates([b, a])
+    kept, dup = (a, b) if a.status == "found" else (b, a)
+    assert dup.status == "duplicate" and kept.other_urls == [dup.source_url]
+    remarks = entrust_remarks(kept).split("\n")
+    assert remarks[:4] == ["05/12/2026" if kept is a else "04/12/2026", kept.source_url,
+                           "04/12/2026" if kept is a else "05/12/2026", dup.source_url]
+    assert remarks[4] == b.description.replace("\n", "  ")  # the text that says more
+
+
+def test_twin_with_a_hidden_phone_is_merged_when_price_and_layout_agree(xe_raw, spitogatos_raw):
+    a, b = _twin_pair(xe_raw, spitogatos_raw)
+    a.owner.phone = None  # xe hides the phone of some ads
+    a.location.exact = b.location.exact = False
+    mark_cross_site_duplicates([a, b])
+    assert {a.status, b.status} == {"found", "duplicate"}
+    kept = a if a.status == "found" else b
+    assert kept.owner.phone == b.owner.phone  # the contact comes from the ad that shows it
+
+
+def test_twin_with_a_hidden_phone_and_another_price_is_kept_apart(xe_raw, spitogatos_raw):
+    a, b = _twin_pair(xe_raw, spitogatos_raw)
+    a.owner.phone = None
+    b.price = int(a.price * 1.3)
+    mark_cross_site_duplicates([a, b])
+    assert a.status == b.status == "found"
+
+
+def test_different_owners_phones_are_never_merged(xe_raw, spitogatos_raw):
+    a, b = _twin_pair(xe_raw, spitogatos_raw)
+    a.owner.phone, b.owner.phone = "6900000001", "6900000002"
+    mark_cross_site_duplicates([a, b])
+    assert a.status == b.status == "found"

@@ -159,3 +159,15 @@ def test_payload_has_the_public_circle(spitogatos_raw):
     listing.location.lat = listing.location.lng = None
     payload = listing_payload(listing, owner_user_id=115, listing_code="25600", customer_id=999)
     assert payload["Latitude"] is None and payload["Distance"] is None  # no point, no circle
+
+
+def test_owners_get_the_at_sign_buyers_never_do():
+    """Listings: a new owner contact starts with "@" (not contacted yet). Requests: a buyer contact never does,
+    even when the name was typed with one."""
+    from app.autorequest import SaveRequest, buyer_payload
+    from app.processing.request_text import RequestDraft
+
+    assert contact_name(Owner(first_name="Γιάννης", last_name="Παπαδόπουλος"))[0] == "@ΠΑΠΑΔΟΠΟΥΛΟΣ"
+    body = SaveRequest(draft=RequestDraft(phone="6900000000"), locations=[], last_name="@Παπαδόπουλος", first_name="Γιάννης")
+    assert (buyer_payload(body)["Lastname"], buyer_payload(body)["Firstname"]) == ("ΠΑΠΑΔΟΠΟΥΛΟΣ", "ΓΙΑΝΝΗΣ")
+    assert buyer_payload(SaveRequest(draft=RequestDraft(), locations=[]))["Lastname"] == "ΙΔΙΩΤΗΣ"

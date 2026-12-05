@@ -160,6 +160,7 @@ from an ad.
 | --- | --- | --- |
 | `images` | string[] | Full-size photo URLs, de-duplicated, in the site's order. Placeholders are skipped. The CRM gets up to *N* (the *Photos per listing* setting, 20 by default); a picture that is already on the listing (same perceptual hash, `processing/photos.py`) is not uploaded again. |
 | `other_urls` | string[] | The same property's ads on the other site, merged into this one (`enrich.merge_into`): their links go into the remarks after `source_url`, their extra details fill this ad's gaps and their photos are added. |
+| `other_dates` | {url: `YYYY-MM-DD`} | The creation day of each ad in `other_urls` (`enrich.merge_into`): written as `DD/MM/YYYY` above its link in the remarks. |
 
 ### Owner: `owner`
 
@@ -169,7 +170,7 @@ from an ad.
 | `first_name`, `last_name` | string \| null | |
 | `phone` | string \| null | Digits only. Greek numbers have no `+30` / `0030`; foreign numbers keep `00<country code>`. |
 | `email` | string \| null | Lower case. |
-| `crm_first_name`, `crm_last_name` | string \| null | The name a new CRM contact gets, in Greek capitals without accents (`"ΓΕΩΡΓΙΟΣ"`, `"ΙΩΑΝΝΟΥ"`). `crm_last_name` is `"ΙΔΙΩΤΗΣ"` when the surname is missing or abbreviated. Set in the matching step by `name_model.owner_name`. |
+| `crm_first_name`, `crm_last_name` | string \| null | The name a new CRM contact gets, in Greek capitals without accents (`"ΓΕΩΡΓΙΟΣ"`, `"ΙΩΑΝΝΟΥ"`). `crm_last_name` is `"@ΙΔΙΩΤΗΣ"` when the surname is missing or abbreviated. Set in the matching step by `name_model.owner_name`. |
 | `gender` | `"male"` \| `"female"` \| null | Sets the contact's Προσφώνηση (`SalutationID`): male → Κύριε (0), female → Κυρία (1), null → Άνευ (2). |
 
 xe.gr only gives a **phone** (no name, no e-mail). spitogatos.gr gives the `enquirer`'s name, phone and
@@ -306,7 +307,7 @@ To add another one, add its name (a key of `vocab.FEATURE_TAGS`) to `NEVER` and 
 | `property_type`, `transaction` | `ItemTypeID`, `ListingTypeID` |
 | `crm.*_id` | `RegionID`, `CountyID`, `CityID`, `DistrictID` |
 | `location` | `Street_EL`, `Streetno`, `Zipcode`, the exact point (only if `exact`) and the public 200 m circle |
-| `created_at` + `source_url` + `other_urls` + `description` + `location` | `EntrustCust.Comments`: `DD/MM/YYYY`, the bare URL, the other site's URLs, the description (line breaks as double spaces; omitted when the ad has none) |
+| `created_at` + `source_url` + `other_urls` + `other_dates` + `description` + `location` | `EntrustCust.Comments`: each ad's `DD/MM/YYYY` above its bare URL (this ad, then the other site's ads), then the description (the longer of the merged ads'; line breaks as double spaces; omitted when the ad has none). An update puts the new ad's date and link **on top** of the existing remarks (`update.plan_update`) |
 | `location.lat`, `location.lng` | `EntrustCust.Instructions` (Στοιχεία Ανάθεσης → Οδηγίες): `lat, lng` (`mapping.map_point`) |
 | `owner` | A new contact, or the existing one found by phone (then by e-mail), linked through `EntrustCust` |
 | `images` | Uploaded one by one after the listing exists |
