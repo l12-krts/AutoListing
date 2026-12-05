@@ -160,6 +160,7 @@ from an ad.
 | --- | --- | --- |
 | `images` | string[] | Full-size photo URLs, de-duplicated, in the site's order. Placeholders are skipped. The CRM gets up to *N* (the *Photos per listing* setting, 20 by default); a picture that is already on the listing (same perceptual hash, `processing/photos.py`) is not uploaded again. |
 | `other_urls` | string[] | The same property's ads on the other site, merged into this one (`enrich.merge_into`): their links go into the remarks after `source_url`, their extra details fill this ad's gaps and their photos are added. |
+| `other_dates` | {url: `YYYY-MM-DD`} | The creation day of each ad in `other_urls` (`enrich.merge_into`): written as `DD/MM/YYYY` above its link in the remarks. |
 
 ### Owner: `owner`
 
@@ -189,8 +190,8 @@ the person is Greek, except when the words settle it (`names.forced_origin`): a 
 Greek first name with no surname → Greek. Without the model, names are only capitalised (Greeklish stays
 Latin) and the gender comes from the first-name list.
 
-The CRM contact is built from this (`mapping.contact_name`): `Lastname="@ΠΑΠΑΔΟΠΟΥΛΟΣ", Firstname="ΓΙΑΝΝΗΣ"`;
-no surname → `"@ΙΔΙΩΤΗΣ"` plus the first name; no name at all (all xe.gr owners) → `"@ΙΔΙΩΤΗΣ"` and Άνευ. An
+The CRM contact is built from this (`mapping.contact_name`): `Lastname="ΠΑΠΑΔΟΠΟΥΛΟΣ", Firstname="ΓΙΑΝΝΗΣ"` (no leading "@");
+no surname → `"ΙΔΙΩΤΗΣ"` plus the first name; no name at all (all xe.gr owners) → `"ΙΔΙΩΤΗΣ"` and Άνευ. An
 existing contact with the same phone is linked, never modified.
 
 ### Location: `location`
@@ -248,7 +249,7 @@ These are set while the listing moves through the pipeline, not by the scrapers.
 | --- | --- |
 | `location_id`, `location_label`, `region_id`, `county_id`, `city_id`, `district_id` | The matched CRM location. |
 | `existing_customer_id`, `existing_customer_name` | The owner contact that already exists (found by phone), if any. It is linked, not changed. |
-| `new_contact_name` | The name a new contact will get, e.g. `"@ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ"`. |
+| `new_contact_name` | The name a new contact will get, e.g. `"ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ"`. |
 | `existing_listing_id`, `existing_listing_code` | The same property is already in the CRM with something new in this ad: adding it updates that listing instead of creating one. |
 | `listing_id`, `listing_code`, `url` | The created CRM listing. |
 | `customer_id`, `customer_created` | The contact used and whether the app created it. |
@@ -306,7 +307,7 @@ To add another one, add its name (a key of `vocab.FEATURE_TAGS`) to `NEVER` and 
 | `property_type`, `transaction` | `ItemTypeID`, `ListingTypeID` |
 | `crm.*_id` | `RegionID`, `CountyID`, `CityID`, `DistrictID` |
 | `location` | `Street_EL`, `Streetno`, `Zipcode`, the exact point (only if `exact`) and the public 200 m circle |
-| `created_at` + `source_url` + `other_urls` + `description` + `location` | `EntrustCust.Comments`: `DD/MM/YYYY`, the bare URL, the other site's URLs, the description (line breaks as double spaces; omitted when the ad has none) |
+| `created_at` + `source_url` + `other_urls` + `other_dates` + `description` + `location` | `EntrustCust.Comments`: each ad's `DD/MM/YYYY` above its bare URL (this ad, then the other site's ads), then the description (the longer of the merged ads'; line breaks as double spaces; omitted when the ad has none). An update puts the new ad's date and link **on top** of the existing remarks (`update.plan_update`) |
 | `location.lat`, `location.lng` | `EntrustCust.Instructions` (Στοιχεία Ανάθεσης → Οδηγίες): `lat, lng` (`mapping.map_point`) |
 | `owner` | A new contact, or the existing one found by phone (then by e-mail), linked through `EntrustCust` |
 | `images` | Uploaded one by one after the listing exists |
@@ -423,7 +424,7 @@ An anonymised spitogatos.gr listing after normalising, enrichment and the office
     "location_id": 1,
     "location_label": "Χαλάνδρι",
     "existing_customer_id": null,
-    "new_contact_name": "@ΠΑΠΑΔΟΠΟΥΛΟΣ ΓΙΑΝΝΗΣ",
+    "new_contact_name": "ΠΑΠΑΔΟΠΟΥΛΟΣ ΓΙΑΝΝΗΣ",
     "listing_id": null,
     "listing_code": null,
     "customer_created": false,

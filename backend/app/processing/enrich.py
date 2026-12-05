@@ -226,19 +226,27 @@ def readable(detail: dict) -> bool:
             and detail.get("Size") is not None)
 
 
-def same_property(a: Listing, b: Listing) -> bool:
-    """Two ads of the same property (any price)."""
+def same_property(a: Listing, b: Listing, same_owner: bool = False) -> bool:
+    """Two ads of the same property (any price). ``same_owner``: both ads have the owner's phone (or e-mail),
+    so the sizes may differ a little more (one site counts the balconies, the other rounds) and the two sites
+    may name the neighbourhood differently inside the same city."""
     if a.transaction != b.transaction or not same_kind(a.property_type, b.property_type):
         return False
     if not sizes_match(a.size_sqm, b.size_sqm):
-        return False
+        size_a, size_b = _num(a.size_sqm), _num(b.size_sqm)
+        if not (same_owner and size_a and size_b and abs(size_a - size_b) <= max(5.0, 0.08 * max(size_a, size_b))):
+            return False
     if a.floor and b.floor and fold(a.floor) != fold(b.floor):
         return False
     distance = ad_distance(a, b)
     if distance is not None and distance > 2 * NEAR_M:
         return False
     if a.crm.city_id and b.crm.city_id:
+        if same_owner:
+            return a.crm.city_id == b.crm.city_id
         return _same_place(a.crm.city_id, a.crm.district_id, b.crm.city_id, b.crm.district_id, distance)
+    if same_owner:
+        return not (a.location.area and b.location.area and fold(a.location.area) != fold(b.location.area))
     if a.location.area and b.location.area and fold(a.location.area) != fold(b.location.area):
         return False
     if a.location.subarea and b.location.subarea and fold(a.location.subarea) != fold(b.location.subarea):
@@ -454,6 +462,10 @@ class DuplicateChecker:
             photo_count = None
         plan = plan_update(detail, listing, photo_count, max_photos=self.max_photos)
         listing.crm.url = self.crm.listing_url(code)
+        if plan.lost_links:
+            listing.warnings.append(L(
+                f"CRM listing {code} has no single owner assignment (Στοιχεία Ανάθεσης) to hold the ad's link, so the link is not added.",
+                f"Το ακίνητο {code} δεν έχει μία ανάθεση ιδιοκτήτη (Στοιχεία Ανάθεσης) για τον σύνδεσμο της αγγελίας, οπότε ο σύνδεσμος δεν προστίθεται."))
         if plan.empty:
             listing.status = "duplicate"
             listing.selected = False
@@ -475,16 +487,22 @@ _MERGE_FIELDS = ("bedrooms", "bathrooms", "wc", "kitchens", "living_rooms", "flo
 
 
 def merge_into(kept: Listing, twin: Listing) -> None:
-    """Add what ``twin`` (the same property's other ad) has and ``kept`` lacks: its link (for the remarks),
-    empty fields, amenities, photos (duplicates are dropped at upload) and contact details."""
+    """Add what ``twin`` (the same property's other ad) has and ``kept`` lacks: its link and creation date (for
+    the remarks), empty fields, the longer description, amenities, photos (duplicates are dropped at upload)
+    and contact details."""
+    dates = {twin.source_url: twin.created_at, **twin.other_dates}
     for url in [twin.source_url, *twin.other_urls]:
         if url and url != kept.source_url and url not in kept.other_urls:
             kept.other_urls.append(url)
+        if url and dates.get(url) and url != kept.source_url:
+            kept.other_dates.setdefault(url, dates[url])
     guessed = set(kept.raw.get("office_defaults") or [])  # office defaults give way to the ad's own values
     for name in _MERGE_FIELDS:
         mine, theirs = getattr(kept, name), getattr(twin, name)
         if theirs not in (None, "", 0) and (mine in (None, "", 0) or f"{name}={mine}" in guessed):
             setattr(kept, name, theirs)
+    if len(twin.description or "") > len(kept.description or ""):
+        kept.description = twin.description  # one text in the remarks: the one that says more
     for name, on in twin.features.items():
         if on:
             kept.features[name] = True
@@ -499,6 +517,9 @@ def merge_into(kept: Listing, twin: Listing) -> None:
     kept.owner.first_name = kept.owner.first_name or twin.owner.first_name
     kept.owner.last_name = kept.owner.last_name or twin.owner.last_name
     kept.owner.email = kept.owner.email or twin.owner.email
+    kept.owner.phone = kept.owner.phone or twin.owner.phone
+    if not kept.crm.existing_customer_id and twin.crm.existing_customer_id:
+        kept.crm.existing_customer_id, kept.crm.existing_customer_name = twin.crm.existing_customer_id, twin.crm.existing_customer_name
     if twin.crm.existing_listing_id and not kept.crm.existing_listing_id:
         kept.crm.existing_listing_id, kept.crm.existing_listing_code = twin.crm.existing_listing_id, twin.crm.existing_listing_code
         kept.crm.url = twin.crm.url
@@ -507,36 +528,59 @@ def merge_into(kept: Listing, twin: Listing) -> None:
 
 def mark_cross_site_duplicates(listings: list[Listing]) -> None:
     """The same private seller often posts the same property on both sites: keep the richer ad and
-    merge the other one into it (its link goes into the remarks, its extra details fill the gaps).
-    Two ads on the same site are only merged when both update the same CRM listing; otherwise they
-    are the owner's different properties."""
-    by_phone: dict[str, list[Listing]] = {}
-    for listing in listings:
-        if listing.owner.phone and listing.status == "found":
-            by_phone.setdefault(listing.owner.phone, []).append(listing)
-    for group in by_phone.values():
-        if len(group) < 2:
-            continue
-        group.sort(key=lambda l: (len(l.images), len(l.description), len(l.features)), reverse=True)
-        kept: list[Listing] = []
-        for candidate in group:
-            twin = next((k for k in kept if _twins(k, candidate)), None)
-            if twin:
-                candidate.status = "duplicate"
-                candidate.selected = False
-                site = SOURCE_LABELS.get(twin.source, twin.source)
-                candidate.status_reason = L(
-                    f"Same property as the {site} ad: its link and extra details are added to that one.",
-                    f"Ίδιο ακίνητο με την αγγελία του {site}: ο σύνδεσμος και τα επιπλέον στοιχεία της προστίθενται σε εκείνη.")
-                merge_into(twin, candidate)
-            else:
-                kept.append(candidate)
+    merge the other one into it (its link and date go into the remarks, its extra details fill the gaps),
+    so the property becomes one CRM listing. Ads of the same owner (phone or e-mail) are compared, and ads
+    where one site hides the phone when the property, price and spot agree too (``_twins``). Two ads on
+    the same site are only merged when both update the same CRM listing; otherwise they are the owner's
+    different properties."""
+    group = [l for l in listings if l.status == "found"]
+    group.sort(key=lambda l: (len(l.images), len(l.description), len(l.features)), reverse=True)
+    kept: list[Listing] = []
+    for candidate in group:
+        twin = next((k for k in kept if _twins(k, candidate)), None)
+        if twin:
+            candidate.status = "duplicate"
+            candidate.selected = False
+            site = SOURCE_LABELS.get(twin.source, twin.source)
+            candidate.status_reason = L(
+                f"Same property as the {site} ad: its link and extra details are added to that one.",
+                f"Ίδιο ακίνητο με την αγγελία του {site}: ο σύνδεσμος και τα επιπλέον στοιχεία της προστίθενται σε εκείνη.")
+            merge_into(twin, candidate)
+            log.info("%s is the same property as %s: merged into it", candidate.uid, twin.uid)
+        else:
+            kept.append(candidate)
+
+
+def _phone(listing: Listing) -> str:
+    return (listing.owner.phone or "")[-10:]
 
 
 def _twins(a: Listing, b: Listing) -> bool:
     target_a, target_b = a.crm.existing_listing_id, b.crm.existing_listing_id
     if target_a and target_b and target_a != target_b:
         return False  # two different CRM listings
-    if a.source == b.source and not (target_a and target_a == target_b):
+    if target_a and target_a == target_b:
+        return same_property(a, b)
+    if a.source == b.source:
         return False
-    return same_property(a, b)
+    email_a, email_b = (a.owner.email or "").strip().lower(), (b.owner.email or "").strip().lower()
+    if _phone(a) and _phone(b):
+        return _phone(a) == _phone(b) and same_property(a, b, same_owner=True)
+    if email_a and email_a == email_b:
+        return same_property(a, b, same_owner=True)
+    # One site hides the owner's phone (xe.gr does for some ads): the same property only when the price and
+    # the spot or the layout agree too.
+    return same_property(a, b) and _alike(a, b)
+
+
+def _alike(a: Listing, b: Listing) -> bool:
+    """Two ads of the same kind and size (``same_property``) that also agree on what an owner keeps the same:
+    the price within 10% and the same spot on the map, or the same floor and bedrooms."""
+    if not (a.price and b.price) or abs(a.price - b.price) > 0.10 * max(a.price, b.price):
+        return False
+    distance = ad_distance(a, b)
+    if distance is not None and distance <= 150:
+        return True
+    floors = bool(a.floor and b.floor)  # same_property already refused different floors
+    rooms = a.bedrooms is not None and a.bedrooms == b.bedrooms
+    return floors and rooms

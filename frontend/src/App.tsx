@@ -438,7 +438,14 @@ export default function App() {
             </div>
           </button>
 
-          {needsSetup || appMode === "autorequest" ? null : (
+          {needsSetup ? null : (
+            /* Kept in the layout in AutoRequest (hidden and inert), so switching modes never changes the header's
+               height and the page below does not jump. */
+            <div
+              className={`order-3 w-full max-w-full md:order-none md:w-fit ${appMode === "autorequest" ? "invisible" : ""}`}
+              aria-hidden={appMode === "autorequest" || undefined}
+              inert={appMode === "autorequest" || undefined}
+            >
             <SegmentedControl
               aria-label={t("What to do")}
               selectedKeys={[tab]}
@@ -446,7 +453,7 @@ export default function App() {
                 const next = [...keys][0];
                 if (next) goTo(next as Tab);
               }}
-              className="order-3 w-full max-w-full md:order-none md:w-fit [&>*]:flex-1"
+              className="w-full max-w-full md:w-fit [&>*]:flex-1"
             >
               <Segment id="search" isDisabled={busy && tab !== "search"} className="min-w-0 overflow-hidden px-2.5 sm:px-3.5 [&>span:last-child]:min-w-0 [&>span:last-child]:max-w-full">
                 <Search className="hidden size-4 shrink-0 sm:block" />
@@ -461,6 +468,7 @@ export default function App() {
                 <span className="truncate">{t("Bulk changes")}</span>
               </Segment>
             </SegmentedControl>
+            </div>
           )}
 
           <div className="flex items-center gap-1">

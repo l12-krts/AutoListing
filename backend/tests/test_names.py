@@ -166,8 +166,8 @@ def test_owner_name_uses_the_model_and_falls_back(monkeypatch):
 
 def test_contact_uses_the_written_name_and_salutation(spitogatos_raw, xe_raw):
     owner = Owner(first_name="georgios", last_name="ioannou", crm_first_name="ΓΕΩΡΓΙΟΣ", crm_last_name="ΙΩΑΝΝΟΥ", gender="male")
-    assert contact_name(owner) == ("@ΙΩΑΝΝΟΥ", "ΓΕΩΡΓΙΟΣ")
-    assert contact_name(Owner(first_name="maria", last_name="kon", crm_first_name="ΜΑΡΙΑ", crm_last_name="ΙΔΙΩΤΗΣ")) == ("@ΙΔΙΩΤΗΣ", "ΜΑΡΙΑ")
+    assert contact_name(owner) == ("ΙΩΑΝΝΟΥ", "ΓΕΩΡΓΙΟΣ")
+    assert contact_name(Owner(first_name="maria", last_name="kon", crm_first_name="ΜΑΡΙΑ", crm_last_name="ΙΔΙΩΤΗΣ")) == ("ΙΔΙΩΤΗΣ", "ΜΑΡΙΑ")
 
     listing = normalize("spitogatos", spitogatos_raw[0])
     for gender, salutation in (("male", 0), ("female", 1), (None, 2)):  # Κύριε, Κυρία, Άνευ

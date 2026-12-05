@@ -114,7 +114,7 @@ def test_live_pipeline_create_verify_delete():
         assert not job.updates_stopped, job.warnings[-1]  # nothing but the plan changed
         after = crm.get_listing(code)
         assert int(after["CurrentPrice"]) == newer.price and after["Statusid"] == 10
-        assert after["EntrustCust"][0]["Comments"] == entrust_remarks(target) + "\n" + newer.other_urls[0]
+        assert after["EntrustCust"][0]["Comments"] == newer.other_urls[0] + "\n" + entrust_remarks(target)  # new link on top
         assert after["EntrustCust"][0]["Customerid"] == target.crm.customer_id
         assert after["EntrustCust"][0]["Instructions"] == map_point(target)
         assert crm.listing_agent_info(listing_id) == agents_before

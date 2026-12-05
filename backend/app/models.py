@@ -106,7 +106,7 @@ class CRMMatch(BaseModel):
     # The same property is already in the CRM: adding this ad updates that listing instead of creating one.
     existing_listing_id: Optional[int] = None
     existing_listing_code: Optional[str] = None
-    new_contact_name: Optional[str] = None  # name the owner contact will get if created, e.g. "@ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ"
+    new_contact_name: Optional[str] = None  # name the owner contact will get if created, e.g. "ΙΔΙΩΤΗΣ ΓΙΑΝΝΗΣ"
     listing_id: Optional[int] = None
     listing_code: Optional[str] = None
     customer_id: Optional[int] = None
@@ -168,6 +168,8 @@ class Listing(BaseModel):
     images: list[str] = Field(default_factory=list)
     # The same property's ads on the other site, merged into this one (their links go into the remarks).
     other_urls: list[str] = Field(default_factory=list)
+    # The creation day (YYYY-MM-DD) of each of those ads, by link: written above its link in the remarks.
+    other_dates: dict[str, str] = Field(default_factory=dict)
     owner: Owner = Field(default_factory=Owner)
     location: Location = Field(default_factory=Location)
 

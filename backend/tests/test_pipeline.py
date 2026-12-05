@@ -278,7 +278,9 @@ def test_newer_ad_updates_the_crm_listing(tmp_path, spitogatos_raw, photos):
     assert [c[0] for c in crm.calls].count("create_listing") == 1  # no second listing
     record = crm.listings[code]
     assert record["CurrentPrice"] == 350000 and record["Statusid"] == 10
-    assert record["EntrustCust"][0]["Comments"].endswith(new.source_url)  # the new ad's link added
+    remarks = record["EntrustCust"][0]["Comments"]
+    assert remarks.startswith(f"{new.source_url}\n") or remarks.split("\n")[1] == new.source_url  # new link on top
+    assert remarks.endswith(old.description.replace("\n", "  "))  # the earlier remarks kept below
     assert record["EntrustCust"][0]["Customerid"] == 5000
     assert len(crm.photos[old.crm.listing_id]) == 3  # only the new picture was added
     note = [c for c in crm.calls if c[0] == "add_listing_note"][-1][2]

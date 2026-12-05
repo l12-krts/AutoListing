@@ -297,8 +297,7 @@ def request_summary(crm: CRMClient, row: dict) -> dict:
 # -- save -------------------------------------------------------------------------------
 
 def buyer_payload(body: SaveRequest) -> dict:
-    """A NEW contact for the buyer: "ΕΠΩΝΥΜΟ ΟΝΟΜΑ" in capitals like new owners, but without the owners' "@"
-    (which marks an owner not contacted yet)."""
+    """A NEW contact for the buyer: "ΕΠΩΝΥΜΟ ΟΝΟΜΑ" in capitals with no leading "@", like new owners."""
     draft = body.draft
     phone = draft.phone or None
     mobile = phone if phone and phone.startswith("69") else None

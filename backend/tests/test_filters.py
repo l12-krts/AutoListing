@@ -205,3 +205,44 @@ def test_xe_last_24_hours_covers_the_same_period_as_spitogatos():
     assert [f["id"] for f in found] == ["ad-1", "ad-2"]
     query = parse_qs(urlparse([u for u in browser.urls if "map_search" in u][0]).query)
     assert query["publication_age"] == ["2"]
+
+
+def test_xe_promoted_old_ad_at_the_end_of_a_page_does_not_stop_the_search():
+    """Promoted ads are not in date order: an old one last on page 1 must not hide today's ads on page 2."""
+    old_promoted = {**_xe_item(9, age="πριν από 2 μήνες"), "promoted": True}
+    pages = [[_xe_item(1), old_promoted], [_xe_item(2), _xe_item(3)]]
+    browser = FakeBrowser(_xe_answer(pages))
+    found = XeScraper(browser).search(SearchCriteria(areas=[AREA], posted_within_days=1))
+    assert [f["id"] for f in found] == ["ad-1", "ad-2", "ad-3"]
+
+
+def test_xe_reads_on_when_it_does_not_say_how_many_pages():
+    pages = [[_xe_item(1)], [_xe_item(2)], []]
+
+    def answer(url):
+        if "/services/places/autocomplete" in url:
+            return 200, [{"main_text": "Χαλάνδρι", "secondary_text": "Ελλάδα", "place_id": "PLACE"}]
+        page = int(parse_qs(urlparse(url).query).get("page", ["1"])[0])
+        return 200, {"results": pages[page - 1] if page <= len(pages) else []}
+
+    found = XeScraper(FakeBrowser(answer)).search(SearchCriteria(areas=[AREA], posted_within_days=1))
+    assert [f["id"] for f in found] == ["ad-1", "ad-2"]
+
+
+def test_xe_area_check_accepts_abbreviated_place_names():
+    area = Area(label="Νέα Σμύρνη", name="Νέα Σμύρνη", city="Νέα Σμύρνη")
+    results = [{**_xe_item(1), "address": "Ν. Σμύρνη (Κέντρο)"}, {**_xe_item(2), "address": "Παλαιό Φάληρο"}]
+
+    def smyrni(url):
+        if "/services/places/autocomplete" in url:
+            return 200, [{"main_text": "Νέα Σμύρνη", "secondary_text": "Ελλάδα", "place_id": "NS"}]
+        return 200, {"results": results, "paging": {"total_pages": 1}}
+
+    found = XeScraper(FakeBrowser(smyrni)).search(SearchCriteria(areas=[area], posted_within_days=1))
+    assert [f["id"] for f in found] == ["ad-1"]
+
+
+def test_xe_uses_the_youngest_of_its_two_ages():
+    item = {**_xe_item(1, age="πριν από 3 ημέρες"), "active_time_literal": "Πριν 5 ώρες"}
+    found = XeScraper(FakeBrowser(_xe_answer([[item]]))).search(SearchCriteria(areas=[AREA], posted_within_days=1))
+    assert [f["id"] for f in found] == ["ad-1"]

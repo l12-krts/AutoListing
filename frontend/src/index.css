@@ -66,6 +66,11 @@
   #root {
     height: 100%;
   }
+  html {
+    /* Room for the scrollbar is always kept, so a page that scrolls and one that does not (AutoListing's form,
+       AutoRequest) line up exactly: no sideways jump when switching. */
+    scrollbar-gutter: stable;
+  }
   body {
     background: var(--app-canvas);
     color: var(--krts-fg);

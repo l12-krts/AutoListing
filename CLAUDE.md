@@ -56,7 +56,7 @@ CRM's own matching listings. `AutoRequest.tsx`, `/api/autorequest/*`, `app/autor
 * Places are matched to `SearchLocation` (abbreviations "Ν. Σμύρνη"; same-name places told apart by the site's
   "(Αθήνα - Βόρεια Προάστια)", then the other places' county, then Attica).
 * The contact follows the owner rules (phone, then e-mail, linked unchanged; else "ΕΠΩΝΥΜΟ ΟΝΟΜΑ" in Greek capitals
-  **without** the owners' "@", gender → Προσφώνηση, lead source Spitogatos).
+  with no leading "@" (as owners), gender → Προσφώνηση, lead source Spitogatos).
 * The agent: "Automatic" (default) saves the request for ΓΡΑΜΜΑΤΕΑΣ (`SECRETARY`, by name in `GetAgents`), then moves it
   (`transferRequestOwnership`) to the agent who has the most of its matching listings (tie: the newest match's agent; no
   matches: stays with ΓΡΑΜΜΑΤΕΑΣ). The user can pick an agent instead.
@@ -150,7 +150,8 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
 
 * **Create** records; the only other change is the **update** of a listing of the same property
   (`processing/update.py`, any listing, also one the office entered by hand): the new price, fields still
-  empty, tags it lacks (from the ad, never `raw.office_defaults`), links appended to the remarks, photos it
+  empty, tags it lacks (from the ad, never `raw.office_defaults`), the new ad's date + link put **on top** of the
+  remarks (in the ad owner's own Στοιχεία Ανάθεσης; none to hold it → a warning, never a new one), photos it
   lacks (perceptual hash, `processing/photos.py`) and the map point in an empty Οδηγίες. Never overwrite a value, never change
   status/owner/contact. The payload is the CRM's own `ListingDetailsFull` record with only those keys
   changed (`UpdatePlan.changed`); the listing is read back and `unexpected_changes` stops all further updates
@@ -172,16 +173,21 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   too, `enrich.owner_keys`) are **linked, never modified**. One contact per owner: the entry step
   reuses the contact it created for the owner's earlier listing in the run and looks the phone up again just
   before creating one (`pipeline._owner_contact`); the CRM refuses a second contact with the same phone.
-* New contacts follow the office's naming (`mapping.contact_name`), "@" = not contacted yet, capitals
-  without accents, the CRM shows "Lastname Firstname": `Lastname="@ΠΑΠΑΔΟΠΟΥΛΟΣ", Firstname="ΓΙΑΝΝΗΣ"`;
-  no surname → `"@ΙΔΙΩΤΗΣ"` + first name; no name at all (all xe.gr owners) → `"@ΙΔΙΩΤΗΣ"`. The name is
+* New contacts follow the office's naming (`mapping.contact_name`): capitals without accents and **no leading
+  "@"** (the office dropped that "not contacted yet" mark), the CRM shows "Lastname Firstname":
+  `Lastname="ΠΑΠΑΔΟΠΟΥΛΟΣ", Firstname="ΓΙΑΝΝΗΣ"`; no surname → `"ΙΔΙΩΤΗΣ"` + first name; no name at all (all
+  xe.gr owners) → `"ΙΔΙΩΤΗΣ"`. The name is
   written in Greek and the Προσφώνηση (`SalutationID` Κύριε 0 / Κυρία 1 / Άνευ 2) set from the owner's
   gender, see "Owner names" below.
+* **The same new property on both sites is one listing** (`enrich.mark_cross_site_duplicates`, `_twins`): the same
+  owner phone (or e-mail) and `same_property(same_owner=True)` (size within 5 m² / 8%, same CRM city, whatever the
+  sites call the neighbourhood); when one ad has no phone (xe hides some), also the price within 10% and the same spot
+  (≤ 150 m) or the same floor and bedrooms; different phones never. The richer ad is kept, the other merged into it.
 * Never call any `SendTo*` / portal-sync method. Listings are created with no portal sync.
 * `ExternalUrl` stays empty (it is the public "presentation page" link). The source ad goes into
-  `EntrustCust.Comments` (Στοιχεία Ανάθεσης → Παρατηρήσεις): the ad's creation date (DD/MM/YYYY), the
-  bare URL, the same property's ad on the other site (`Listing.other_urls`), then the ad's description
-  (line breaks as double spaces) (`mapping.entrust_remarks`). The map point `lat, lng` goes into
+  `EntrustCust.Comments` (Στοιχεία Ανάθεσης → Παρατηρήσεις): the ad's creation date (DD/MM/YYYY) above the
+  bare URL, the same property's ad on the other site the same way (`Listing.other_urls` + `other_dates`), then the
+  description (the longer of the two ads', line breaks as double spaces) (`mapping.entrust_remarks`). The map point `lat, lng` goes into
   `EntrustCust.Instructions` (Στοιχεία Ανάθεσης → Οδηγίες, `mapping.map_point`); an update adds it only when
   Οδηγίες is empty and something else changes. The CRM `Description` field stays empty; the description goes
   only into Παρατηρήσεις. The internal history note is off (`crm.add_listing_note` does nothing).
@@ -312,7 +318,10 @@ Chrome profile, logs) is untouched. Tests set this automatically in `tests/conft
   private = `is_commercial == false` (the site's own private filter is paywalled). xe returns
   neighbouring areas too, so `in_area` filters them by address. Result rows have `levels` (floor) and a
   relative `date` ("πριν από 3 ημέρες", never older than the creation), used to filter and to stop
-  early. Detail `creation_date` = "9 Οκτωβρίου 2026". The "Ad posted" filter is sent as
+  early (only once a whole page's non-promoted ads are too old: promoted ads are not in date order; the youngest of
+  `date` / `active_time_literal` counts; without a page count it reads on to an empty page). `in_area` accepts
+  abbreviated names ("Ν. Σμύρνη"); every private ad it skips is logged with the reason. Detail `creation_date` =
+  "9 Οκτωβρίου 2026". The "Ad posted" filter is sent as
   `publication_age=<days>` (xe's "Ηλικία αγγελίας", any number of days, counted from the ad's last
   publication, so a superset of "created within"): 24 h in Χαλάνδρι = 61 ads / 2 pages instead of 132
   pages. It counts whole 24 h periods back from now, while the app's period starts at 00:00 of the day N days
